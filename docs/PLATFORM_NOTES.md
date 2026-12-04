@@ -184,3 +184,27 @@ mcp.run("streamable-http", host="127.0.0.1", port=8765, streamable_http_path="/m
 - `PORT` / `--port` and `SQLITE_PATH` env vars (`docs/quickstart.mdx` → FAQ).
 - Turn hard limit: `SERVER_EXECUTION_TIMEOUT_SECONDS`, default 600 (`packages/trueforge/.env.example`).
 - Model provider keys are configured in **Settings → Models** (`docs/create-agent/overview.mdx` → "Model").
+
+## 11. Gotchas confirmed by the Phase 1 spike
+
+- **`iteration_limit` is per running phase, not per turn.** Every pause resets the counter
+  (`refs/trueforge/packages/trueforge-core/src/agent-session/TurnHandle.ts` calls
+  `orchestrator.resetRunningPhaseMetrics()` on `paused`, which sets `AgentThread.iterations = 0` in
+  `src/core/runtime/AgentThread.ts`). A model that calls a gated tool on every step loops for as long
+  as approvals keep coming (seen: 157 approval pauses in one turn with `iteration_limit: 10`).
+  Docs say "Max agent-loop iterations per turn" (`docs/create-agent/overview.mdx` → "`config`").
+  Our client must cap approvals and pauses per turn itself.
+- **Token metrics do survive pauses.** `turn.done.state.metrics` equalled the sum of every
+  `model.message.usage` in the turn, across an approval pause. `total_cost_in_usd` is `None` for
+  providers with no pricing (Ollama).
+- **Tool results can arrive double-encoded.** `mcp` 2.3 auto-detects structured output: a tool
+  annotated `-> str` gets `outputSchema {result: string}` and returns
+  `structuredContent: {"result": "<text>"}`; TrueForge passes that structured form to the model, so a
+  JSON string comes back as `{"result":"{\"status\": ...}"}`. Return real structured data (or turn
+  structured output off) to keep outputs compact.
+- **Python `subscribe_to_turn` is lazy.** The HTTP request is sent on first iteration
+  (`site-packages/trueforge_sdk/core/stream.py`), so "subscribe before you send" in the Python
+  example only works because `after_event_id` replays what was missed.
+- `agents.list(agent_name=...)` is a substring match; idempotent setup must compare exact names.
+- First call to a cold local model can hit `Headers Timeout Error` (model provider headers timeout,
+  `MODEL_HTTP_HEADERS_TIMEOUT_MS`, default 120000 ms); warm the model first.
