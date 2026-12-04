@@ -1,0 +1,17 @@
+[project]
+name = "itc-guard"
+version = "0.1.0"
+description = "GSTR-2B vs purchase register ITC reconciliation agent for TrueForge"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["refs", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
