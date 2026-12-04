@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets and local state
+.env
+*.db
+*.db-journal
+*.sqlite
+
+# Node
+node_modules/
+
+# Generated output
+outputs/
+
+# Upstream checkouts read for reference (never vendored)
+refs/
