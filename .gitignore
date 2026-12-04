@@ -20,3 +20,6 @@ outputs/
 
 # Upstream checkouts read for reference (never vendored)
 refs/
+
+# Planning doc stays local (lead decision 1)
+*Finale Plan*.md
