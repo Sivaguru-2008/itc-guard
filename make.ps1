@@ -1,12 +1,18 @@
 <#
 .SYNOPSIS
-  ITC Guard task runner.  Usage:  .\make.ps1 unit | cases | lint
+  ITC Guard task runner.  Usage:  .\make.ps1 unit | cases | lint | serve | e2e <case> [args...]
 .DESCRIPTION
   unit   run pytest
   cases  regenerate every synthetic case under cases/ (c00_rubric_example is hand-written and kept)
   lint   ruff check + ruff format --check, if ruff is installed
+  serve  start the ITC Guard MCP server on http://127.0.0.1:8765/mcp
+  e2e    run scripts/run_case.py --case <case> (forwards any extra flags, e.g. --dry-run, --approve none)
 #>
-param([Parameter(Position = 0)][ValidateSet("unit", "cases", "lint")][string]$Target = "unit")
+param(
+    [Parameter(Position = 0)][ValidateSet("unit", "cases", "lint", "serve", "e2e")][string]$Target = "unit",
+    [Parameter(Position = 1)][string]$Case = "",
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
+)
 
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
@@ -65,5 +71,23 @@ switch ($Target) {
             $format = $LASTEXITCODE
         } finally { Pop-Location }
         if ($check -ne 0 -or $format -ne 0) { exit 1 }
+    }
+    "serve" {
+        Push-Location $Root
+        try {
+            & $Py -m itc_guard.server @Rest
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
+    }
+    "e2e" {
+        if (-not $Case) {
+            Write-Error "Usage: .\make.ps1 e2e <case> [--approve all|none|first] [--answers auto|ask] [--dry-run]"
+            exit 2
+        }
+        Push-Location $Root
+        try {
+            & $Py scripts\run_case.py --case $Case @Rest
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
     }
 }
