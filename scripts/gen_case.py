@@ -403,8 +403,8 @@ class CaseBuilder:
             self.books_exp[b.uid] = Expect("VALUE_MISMATCH", g.uid, f"gen: value {mode} {diff}")
 
     def fault_typo(self, k: int) -> None:
-        variant = k % 4  # 0: swap (d=2); 1: one change, +3 days; 2: one change, +9 days; 3: three changes
-        want_dist, shift, probable = ((2, 0, True), (1, 3, True), (1, 9, False), (3, 0, False))[variant]
+        variant = k % 4  # 0: swap (d=2); 1: one change, +7 days (inclusive edge); 2: one change, -8 days; 3: d=3
+        want_dist, shift, probable = ((2, 0, True), (1, 7, True), (1, -8, False), (3, 0, False))[variant]
 
         def adjacent_pairs(seq: str) -> list[int]:
             return [i for i in range(len(seq) - 1) if seq[i] != seq[i + 1]]
@@ -428,7 +428,7 @@ class CaseBuilder:
             raise RuntimeError("could not build a typo variant")
         g.inv = new_inv
         g.day = b.day + timedelta(days=shift)
-        what = f"gen: typo d={want_dist} +{shift}d"
+        what = f"gen: typo d={want_dist} {shift:+d}d"
         if probable:
             self.books_exp[b.uid] = Expect("PROBABLE_MATCH", g.uid, what)
         else:

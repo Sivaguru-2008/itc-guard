@@ -148,7 +148,7 @@
     "PR-60",
     "PR-61",
     "2B-10",
-    "2B-52"
+    "2B-49"
    ]
   },
   "claimable": {
@@ -789,7 +789,7 @@
    "id": "PR-39",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:39",
-   "gstr2b_ref": "gstr2b.csv:49",
+   "gstr2b_ref": "gstr2b.csv:50",
    "gstin": "27RYDXJ9045G3ZC",
    "invoice_no": "YJE26270305",
    "invoice_no_raw": "YJE/2627/0305",
@@ -849,7 +849,7 @@
    "id": "PR-43",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:43",
-   "gstr2b_ref": "gstr2b.csv:50",
+   "gstr2b_ref": "gstr2b.csv:51",
    "gstin": "27RYDXJ9045G3ZC",
    "invoice_no": "YJE26270302",
    "invoice_no_raw": "YJE/2627/0302",
@@ -954,7 +954,7 @@
    "id": "PR-50",
    "category": "PROBABLE_MATCH",
    "books_ref": "purchase_register.csv:50",
-   "gstr2b_ref": "gstr2b.csv:44",
+   "gstr2b_ref": "gstr2b.csv:45",
    "gstin": "27FCPXE7413I7ZP",
    "invoice_no": "LD26270230",
    "invoice_no_raw": "LD/2627/0230",
@@ -962,7 +962,7 @@
    "gstr2b_tax": "87412.78",
    "claimable": "0.00",
    "at_risk": "87412.78",
-   "reason": "gen: typo d=1 +3d",
+   "reason": "gen: typo d=1 +7d",
    "action": "ask_user"
   },
   {
@@ -1007,7 +1007,7 @@
    "gstr2b_tax": null,
    "claimable": "0.00",
    "at_risk": "1717.40",
-   "reason": "gen: typo d=1 +9d (not probable)",
+   "reason": "gen: typo d=1 -8d (not probable)",
    "action": "vendor_email"
   },
   {
@@ -1059,7 +1059,7 @@
    "id": "PR-57",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:57",
-   "gstr2b_ref": "gstr2b.csv:45",
+   "gstr2b_ref": "gstr2b.csv:44",
    "gstin": "27FCPXE7413I7ZP",
    "invoice_no": "LD26270237",
    "invoice_no_raw": "LD/2627/0237",
@@ -1089,7 +1089,7 @@
    "id": "PR-59",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:59",
-   "gstr2b_ref": "gstr2b.csv:51",
+   "gstr2b_ref": "gstr2b.csv:52",
    "gstin": "27RYDXJ9045G3ZC",
    "invoice_no": "YJE26270308",
    "invoice_no_raw": "YJE/2627/0308",
@@ -1146,10 +1146,10 @@
    "action": null
   },
   {
-   "id": "2B-52",
+   "id": "2B-49",
    "category": "MISSING_IN_BOOKS",
    "books_ref": null,
-   "gstr2b_ref": "gstr2b.csv:52",
+   "gstr2b_ref": "gstr2b.csv:49",
    "gstin": "27RYDXJ9045G3ZC",
    "invoice_no": "YJE26270913",
    "invoice_no_raw": "YJE-2627-0913",
@@ -1157,7 +1157,7 @@
    "gstr2b_tax": "1717.40",
    "claimable": "0.00",
    "at_risk": "0.00",
-   "reason": "gen: typo d=1 +9d (not probable)",
+   "reason": "gen: typo d=1 -8d (not probable)",
    "action": null
   }
  ],

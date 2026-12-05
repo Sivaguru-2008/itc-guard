@@ -70,7 +70,7 @@ python scripts/gen_case.py --name my_case --rows 120 --seed 7 --faults dup,taxhe
 | `dup` | Repeats a books invoice later in the register |
 | `taxhead` | 2B shows the same total tax but as IGST instead of CGST+SGST (or the reverse) |
 | `value` | 2B tax differs by ₹0.50, ₹1.00, ₹1.01, ₹250, then random amounts |
-| `typo` | 2B invoice number is mistyped (1–2 characters), sometimes with a date gap |
+| `typo` | 2B invoice number is mistyped. Cycles through: 2-character swap; 1 character + 7 days apart (still probable); 1 character + 8 days apart (not probable); 3 characters (not probable) |
 | `missing2b` | A books invoice is absent from the 2B |
 | `missingbooks` | A 2B invoice is absent from the books |
 | `invalid` | Bad GSTIN, non-numeric amount, blank invoice number, impossible date, duplicate in 2B |

@@ -1015,7 +1015,7 @@
     "2B-305",
     "2B-359",
     "2B-373",
-    "2B-433",
+    "2B-428",
     "2B-434",
     "2B-469",
     "2B-495"
@@ -4108,7 +4108,7 @@
    "id": "PR-173",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:173",
-   "gstr2b_ref": "gstr2b.csv:428",
+   "gstr2b_ref": "gstr2b.csv:429",
    "gstin": "29JNAXI2799O7ZE",
    "invoice_no": "RRO26270143",
    "invoice_no_raw": "RRO/2627/0143",
@@ -4146,7 +4146,7 @@
    "gstr2b_tax": "31829.73",
    "claimable": "0.00",
    "at_risk": "31829.73",
-   "reason": "gen: typo d=1 +3d",
+   "reason": "gen: typo d=1 +7d",
    "action": "ask_user"
   },
   {
@@ -5391,7 +5391,7 @@
    "gstr2b_tax": null,
    "claimable": "0.00",
    "at_risk": "1769.01",
-   "reason": "gen: typo d=1 +9d (not probable)",
+   "reason": "gen: typo d=1 -8d (not probable)",
    "action": "vendor_email"
   },
   {
@@ -5623,7 +5623,7 @@
    "id": "PR-274",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:274",
-   "gstr2b_ref": "gstr2b.csv:429",
+   "gstr2b_ref": "gstr2b.csv:430",
    "gstin": "29JNAXI2799O7ZE",
    "invoice_no": "RRO26270142",
    "invoice_no_raw": "RRO-2627-0142",
@@ -6748,7 +6748,7 @@
    "id": "PR-349",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:349",
-   "gstr2b_ref": "gstr2b.csv:430",
+   "gstr2b_ref": "gstr2b.csv:431",
    "gstin": "29JNAXI2799O7ZE",
    "invoice_no": "RRO26270129",
    "invoice_no_raw": "RRO/2627/0129",
@@ -6763,7 +6763,7 @@
    "id": "PR-350",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:350",
-   "gstr2b_ref": "gstr2b.csv:431",
+   "gstr2b_ref": "gstr2b.csv:432",
    "gstin": "29JNAXI2799O7ZE",
    "invoice_no": "RRO26270138",
    "invoice_no_raw": "RRO-2627-0138",
@@ -6943,7 +6943,7 @@
    "id": "PR-362",
    "category": "MATCHED",
    "books_ref": "purchase_register.csv:362",
-   "gstr2b_ref": "gstr2b.csv:432",
+   "gstr2b_ref": "gstr2b.csv:433",
    "gstin": "29JNAXI2799O7ZE",
    "invoice_no": "RRO26270130",
    "invoice_no_raw": "RRO/2627/0130",
@@ -9175,10 +9175,10 @@
    "action": null
   },
   {
-   "id": "2B-433",
+   "id": "2B-428",
    "category": "MISSING_IN_BOOKS",
    "books_ref": null,
-   "gstr2b_ref": "gstr2b.csv:433",
+   "gstr2b_ref": "gstr2b.csv:428",
    "gstin": "29JNAXI2799O7ZE",
    "invoice_no": "RRO26277141",
    "invoice_no_raw": "RRO-2627-7141",
@@ -9186,7 +9186,7 @@
    "gstr2b_tax": "1769.01",
    "claimable": "0.00",
    "at_risk": "0.00",
-   "reason": "gen: typo d=1 +9d (not probable)",
+   "reason": "gen: typo d=1 -8d (not probable)",
    "action": null
   },
   {
