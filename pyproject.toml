@@ -11,7 +11,7 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-extend-exclude = ["refs", ".venv"]
+extend-exclude = ["refs", ".venv", "spike"]  # spike/ is frozen Phase 1 evidence
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

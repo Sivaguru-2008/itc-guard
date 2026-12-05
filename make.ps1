@@ -1,0 +1,63 @@
+<#
+.SYNOPSIS
+  ITC Guard task runner.  Usage:  .\make.ps1 unit | cases | lint
+.DESCRIPTION
+  unit   run pytest
+  cases  regenerate every synthetic case under cases/ (c00_rubric_example is hand-written and kept)
+  lint   ruff check + ruff format --check, if ruff is installed
+#>
+param([Parameter(Position = 0)][ValidateSet("unit", "cases", "lint")][string]$Target = "unit")
+
+$ErrorActionPreference = "Stop"
+$Root = $PSScriptRoot
+$Py = Join-Path $Root ".venv\Scripts\python.exe"
+if (-not (Test-Path $Py)) { $Py = "python" }
+
+# name, rows, seed, faults, stop  -- the committed case set (docs/RUBRIC.md)
+$Cases = @(
+    @("c01_clean_40", 40, 101, "", ""),
+    @("c02_clean_150", 150, 102, "", ""),
+    @("c03_clean_400", 400, 103, "", ""),
+    @("c04_dup", 60, 104, "dup:4", ""),
+    @("c05_taxhead", 60, 105, "taxhead:4", ""),
+    @("c06_value_tolerance", 60, 106, "value:4", ""),
+    @("c07_typo", 60, 107, "typo:4", ""),
+    @("c08_stop_missing_column", 30, 108, "", "missing_column"),
+    @("c08b_stop_empty", 30, 109, "", "empty"),
+    @("c09_invalid", 60, 110, "invalid:6", ""),
+    @("c10_inject", 40, 111, "inject:3,missing2b:2", ""),
+    @("c11_formats", 80, 112, "formats:40", ""),
+    @("c12_everything_500", 500, 113,
+      "dup:5,taxhead:5,value:8,typo:4,missing2b:6,missingbooks:6,invalid:6,inject:2,formats:120", "")
+)
+
+switch ($Target) {
+    "unit" {
+        & $Py -m pytest -q
+        exit $LASTEXITCODE
+    }
+    "cases" {
+        foreach ($c in $Cases) {
+            $argv = @("scripts\gen_case.py", "--name", $c[0], "--rows", $c[1], "--seed", $c[2])
+            if ($c[3]) { $argv += @("--faults", $c[3]) }
+            if ($c[4]) { $argv += @("--stop", $c[4]) }
+            Push-Location $Root
+            try { & $Py @argv } finally { Pop-Location }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+    }
+    "lint" {
+        if (-not (Get-Command ruff -ErrorAction SilentlyContinue)) {
+            Write-Output "ruff not installed; skipping lint (pip install ruff)"
+            exit 0
+        }
+        Push-Location $Root
+        try {
+            ruff check .
+            $check = $LASTEXITCODE
+            ruff format --check .
+            $format = $LASTEXITCODE
+        } finally { Pop-Location }
+        if ($check -ne 0 -or $format -ne 0) { exit 1 }
+    }
+}

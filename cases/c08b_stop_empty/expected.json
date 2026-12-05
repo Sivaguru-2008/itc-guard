@@ -1,0 +1,23 @@
+{
+ "schema_version": 1,
+ "status": "stopped",
+ "stop": {
+  "code": "empty_file",
+  "file": "purchase_register.csv",
+  "message": "purchase_register.csv has no data rows"
+ },
+ "files": {
+  "register": "purchase_register.csv",
+  "gstr2b": "gstr2b.csv"
+ },
+ "row_counts": null,
+ "category_counts": null,
+ "totals": null,
+ "items": [],
+ "generator": {
+  "rows": 30,
+  "seed": 109,
+  "faults": {},
+  "stop": "empty"
+ }
+}

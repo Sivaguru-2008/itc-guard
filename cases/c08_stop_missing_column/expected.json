@@ -1,0 +1,23 @@
+{
+ "schema_version": 1,
+ "status": "stopped",
+ "stop": {
+  "code": "missing_column",
+  "file": "gstr2b.csv",
+  "message": "gstr2b.csv is missing column cgst"
+ },
+ "files": {
+  "register": "purchase_register.csv",
+  "gstr2b": "gstr2b.csv"
+ },
+ "row_counts": null,
+ "category_counts": null,
+ "totals": null,
+ "items": [],
+ "generator": {
+  "rows": 30,
+  "seed": 108,
+  "faults": {},
+  "stop": "missing_column"
+ }
+}
