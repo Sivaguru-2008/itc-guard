@@ -350,7 +350,46 @@ def test_gated_tool_rule2_exactly_once_already_executed(mcp_env):
     ledger_row = mcp_env["store"].list_ledger(ds_id)[0]
     assert rev_act["preview"]["narration"] == ledger_row["narration"]
     assert rev_act["preview"]["amount"] == ledger_row["amount"]
-    assert rev_act["preview"]["debit"] and rev_act["preview"]["credit"]
+    assert rev_act["preview"]["debit"] == ledger_row["debit"] == {
+        "account": "ITC Reversal A/c",
+        "amount": "1800.00",
+    }
+    assert rev_act["preview"]["credits"] == ledger_row["credits"] == [
+        {"account": "Input CGST A/c", "amount": "900.00"},
+        {"account": "Input SGST A/c", "amount": "900.00"},
+    ]
+    assert rev_act["preview"]["narration"] == (
+        "ITC reversal — duplicate entry INV101 (purchase_register.csv:7), INR 1800.00"
+    )
+
+
+def test_vendor_email_preview_has_accountant_ready_wording_without_internal_refs(mcp_env):
+    _copy_case("c00_rubric_example", mcp_env["inputs"])
+    dataset_id = call_tool(
+        mcp_env["url"],
+        "load_month",
+        {"register_file": "purchase_register.csv", "gstr2b_file": "gstr2b.csv"},
+    )["dataset_id"]
+    actions = call_tool(mcp_env["url"], "reconcile", {"dataset_id": dataset_id})["proposed_actions"]
+    emails = [action for action in actions if action["kind"] == "vendor_email"]
+
+    mismatch = next(action for action in emails if action["gstin"] == "27DKQXU1399R7Z2")
+    subject = mismatch["preview"]["subject"]
+    body = mismatch["preview"]["body"]
+    assert subject == "Action needed: GSTR-1 corrections for 1 invoice(s) — GSTIN 27DKQXU1399R7Z2"
+    assert "Invoice INV102; date 2026-11-05; taxable value INR 20000.00" in body
+    assert "tax as booked: IGST INR 0.00, CGST INR 1800.00, SGST INR 1800.00 (total INR 3600.00)" in body
+    assert "amount differs from our books by INR 200.00; please verify and amend" in body
+    assert all(value not in subject + body for value in ("VALUE_MISMATCH", "MISSING_IN_2B", "purchase_register.csv:"))
+
+    head_mismatch = next(action for action in emails if action["gstin"] == "29ZSRXY7973A2ZN")
+    assert head_mismatch["preview"]["subject"] == (
+        "Action needed: GSTR-1 corrections for 2 invoice(s) — GSTIN 29ZSRXY7973A2ZN"
+    )
+    head_body = head_mismatch["preview"]["body"]
+    assert "tax type differs (IGST vs CGST+SGST); please amend place of supply" in head_body
+    assert "Invoice A78; date 2026-11-10; taxable value INR 5000.00" in head_body
+    assert "not found in our GSTR-2B; please report it in your GSTR-1" in head_body
 
 
 def test_gated_tool_rule3_cap_rejected(mcp_env):

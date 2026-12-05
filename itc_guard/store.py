@@ -27,6 +27,7 @@ from itc_guard.audit import append_audit, ensure_audit_table
 from itc_guard.engine import run
 from itc_guard.normalise import ZERO, money
 from itc_guard.report import Item, Report
+from itc_guard.validate import ParsedRow
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS datasets (
@@ -74,6 +75,8 @@ CREATE TABLE IF NOT EXISTS ledger (
     item_ids_json TEXT NOT NULL,
     amount TEXT NOT NULL,
     narration TEXT NOT NULL,
+    debit_account TEXT NOT NULL DEFAULT '',
+    credits_json TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL
 );
 """
@@ -90,17 +93,27 @@ def action_id_for(dataset_id: str, kind: str, gstin: str, item_ids: list[str]) -
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
-REVERSAL_DEBIT_ACCOUNT = "ITC Reversal / Purchase Expense (Duplicate)"
-REVERSAL_CREDIT_ACCOUNT = "Input GST Credit Ledger"
+REVERSAL_DEBIT_ACCOUNT = "ITC Reversal A/c"
+REVERSAL_CREDIT_ACCOUNTS = (
+    ("igst", "Input IGST A/c"),
+    ("cgst", "Input CGST A/c"),
+    ("sgst", "Input SGST A/c"),
+    ("cess", "Input Cess A/c"),
+)
 
 
-def build_reversal_preview(it: Item) -> dict[str, str]:
+def build_reversal_preview(it: Item, books_row: ParsedRow) -> dict[str, Any]:
     """Generate reversal journal preview strictly from normalised fields and refs (E18)."""
     amount = f"{it.at_risk:.2f}"
+    credits = [
+        {"account": account, "amount": f"{getattr(books_row, head):.2f}"}
+        for head, account in REVERSAL_CREDIT_ACCOUNTS
+        if getattr(books_row, head) > ZERO
+    ]
     return {
         "narration": build_journal_narration(it),
-        "debit": REVERSAL_DEBIT_ACCOUNT,
-        "credit": REVERSAL_CREDIT_ACCOUNT,
+        "debit": {"account": REVERSAL_DEBIT_ACCOUNT, "amount": amount},
+        "credits": credits,
         "amount": amount,
     }
 
@@ -116,6 +129,8 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
 
     by_gstin: dict[str, list[Item]] = {}
     duplicates: list[Item] = []
+    books_rows = {row.ref: row for row in report.register_rows}
+    gstr2b_rows = {row.ref: row for row in report.gstr2b_rows}
     for it in report.items:
         if it.action == "vendor_email":
             by_gstin.setdefault(it.gstin, []).append(it)
@@ -128,7 +143,7 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
         refs = [it.books_ref for it in items if it.books_ref]
         total_risk = sum((it.at_risk for it in items), ZERO)
         aid = action_id_for(dataset_id, "vendor_email", gstin, item_ids)
-        subject, body = build_vendor_email_text(gstin, items, total_risk)
+        subject, body = build_vendor_email_text(gstin, items, books_rows, gstr2b_rows)
         actions.append(
             {
                 "action_id": aid,
@@ -155,45 +170,47 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
                 "refs": refs,
                 "amount_at_risk": f"{it.at_risk:.2f}",
                 "summary": f"Reversal entry for duplicate {it.id} ({it.invoice_no}), Rs {it.at_risk:.2f}",
-                "preview": build_reversal_preview(it),
+                "preview": build_reversal_preview(it, books_rows[it.books_ref]),
             }
         )
 
     return actions
 
 
-def build_vendor_email_text(gstin: str, items: list[Item], total_risk: Decimal) -> tuple[str, str]:
-    """Generate email subject and body strictly from normalised invoice numbers, GSTINs, refs and amounts (E18)."""
-    subject = f"GSTR-2B reconciliation follow-up for GSTIN {gstin} ({len(items)} invoice(s))"
-    lines = [
-        f"Supplier GSTIN: {gstin}",
-        f"Open reconciliation items: {len(items)} | Total ITC at risk: INR {total_risk:.2f}",
-        "",
-        "Please review and rectify the following invoices in your GSTR-1:",
-    ]
+def build_vendor_email_text(
+    gstin: str, items: list[Item], books_rows: dict[str, ParsedRow], gstr2b_rows: dict[str, ParsedRow]
+) -> tuple[str, str]:
+    """Generate vendor-ready wording from normalized identifiers and parsed amounts only (E18)."""
+    subject = f"Action needed: GSTR-1 corrections for {len(items)} invoice(s) — GSTIN {gstin}"
+    lines = ["Please review these invoices and make the indicated corrections in your GSTR-1:"]
     for it in items:
-        books_tax = f"{it.books_tax:.2f}" if it.books_tax is not None else "0.00"
-        g2b_tax = f"{it.gstr2b_tax:.2f}" if it.gstr2b_tax is not None else "0.00"
-        ref_part = it.books_ref or it.id
-        if it.gstr2b_ref:
-            ref_part += f" / {it.gstr2b_ref}"
-        lines.append(
-            f"- {it.id} | Invoice {it.invoice_no} | {it.category} | Ref: {ref_part} | "
-            f"Books tax: INR {books_tax} | 2B tax: INR {g2b_tax} | At risk: INR {it.at_risk:.2f}"
+        row = books_rows[it.books_ref]
+        tax_heads = ", ".join(
+            f"{head.upper()} INR {getattr(row, head):.2f}" for head, _ in REVERSAL_CREDIT_ACCOUNTS
+            if head != "cess"
         )
-    lines += [
-        "",
-        "Generated by ITC Guard (synthetic demo).",
-    ]
+        if row.cess > ZERO:
+            tax_heads += f", CESS INR {row.cess:.2f}"
+        instruction = {
+            "MISSING_IN_2B": "not found in our GSTR-2B; please report it in your GSTR-1",
+            "TAX_HEAD_MISMATCH": "tax type differs (IGST vs CGST+SGST); please amend place of supply",
+        }.get(it.category)
+        if it.category == "VALUE_MISMATCH":
+            matching_row = gstr2b_rows[it.gstr2b_ref]
+            difference = max(abs(row.taxable_value - matching_row.taxable_value), abs(row.tax - matching_row.tax))
+            instruction = f"amount differs from our books by INR {difference:.2f}; please verify and amend"
+        if instruction is None:
+            raise ValueError(f"vendor email does not support category {it.category!r}")
+        lines.append(
+            f"- Invoice {it.invoice_no}; date {row.invoice_date.isoformat()}; taxable value INR {row.taxable_value:.2f}; "
+            f"tax as booked: {tax_heads} (total INR {row.tax:.2f}); {instruction}."
+        )
     return subject, "\n".join(lines)
 
 
 def build_journal_narration(it: Item) -> str:
-    """Generate reversal journal narration strictly from normalised fields and refs (E18)."""
-    return (
-        f"ITC reversal for duplicate purchase entry {it.id} "
-        f"(GSTIN {it.gstin}, invoice {it.invoice_no}, ref {it.books_ref}, amount INR {it.at_risk:.2f})"
-    )
+    """Generate reversal narration strictly from the normalized invoice and source ref (E18)."""
+    return f"ITC reversal — duplicate entry {it.invoice_no} ({it.books_ref}), INR {it.at_risk:.2f}"
 
 
 def _parse_money_str(raw: str) -> Decimal | None:
@@ -211,7 +228,16 @@ class ITCStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            self._ensure_ledger_columns(conn)
             ensure_audit_table(conn)
+
+    @staticmethod
+    def _ensure_ledger_columns(conn: sqlite3.Connection) -> None:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(ledger)")}
+        if "debit_account" not in columns:
+            conn.execute("ALTER TABLE ledger ADD COLUMN debit_account TEXT NOT NULL DEFAULT ''")
+        if "credits_json" not in columns:
+            conn.execute("ALTER TABLE ledger ADD COLUMN credits_json TEXT NOT NULL DEFAULT '[]'")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, isolation_level=None)
@@ -324,7 +350,9 @@ class ITCStore:
 
         item_by_id = {it.id: it for it in report.items}
         items = [item_by_id[iid] for iid in match["item_ids"]]
-        subject, body = build_vendor_email_text(match["gstin"], items, Decimal(match["amount_at_risk"]))
+        books_rows = {row.ref: row for row in report.register_rows}
+        gstr2b_rows = {row.ref: row for row in report.gstr2b_rows}
+        subject, body = build_vendor_email_text(match["gstin"], items, books_rows, gstr2b_rows)
         recipient = f"accounts+{match['gstin']}@vendor.example"
         now = datetime.now(UTC).isoformat()
 
@@ -433,6 +461,8 @@ class ITCStore:
 
         item_by_id = {it.id: it for it in report.items}
         it = item_by_id[match["item_ids"][0]]
+        books_row = next(row for row in report.register_rows if row.ref == it.books_ref)
+        preview = build_reversal_preview(it, books_row)
         narration = build_journal_narration(it)
         now = datetime.now(UTC).isoformat()
 
@@ -465,8 +495,9 @@ class ITCStore:
             cur = conn.execute(
                 """
                 INSERT INTO ledger (
-                    action_id, dataset_id, entry_type, item_ids_json, amount, narration, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    action_id, dataset_id, entry_type, item_ids_json, amount, narration,
+                    debit_account, credits_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     action_id,
@@ -475,6 +506,8 @@ class ITCStore:
                     json.dumps(match["item_ids"]),
                     match["amount_at_risk"],
                     narration,
+                    preview["debit"]["account"],
+                    json.dumps(preview["credits"]),
                     now,
                 ),
             )
@@ -499,6 +532,8 @@ class ITCStore:
                 "item_ids": match["item_ids"],
                 "amount": match["amount_at_risk"],
                 "narration": narration,
+                "debit": preview["debit"],
+                "credits": preview["credits"],
             }
         except Exception:
             if conn.in_transaction:
@@ -535,4 +570,10 @@ class ITCStore:
                 rows = conn.execute(
                     "SELECT * FROM ledger WHERE dataset_id = ? ORDER BY id ASC", (dataset_id,)
                 ).fetchall()
-        return [dict(r) for r in rows]
+        result = []
+        for row in rows:
+            entry = dict(row)
+            entry["credits"] = json.loads(entry.pop("credits_json"))
+            entry["debit"] = {"account": entry["debit_account"], "amount": entry["amount"]}
+            result.append(entry)
+        return result
