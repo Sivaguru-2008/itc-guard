@@ -84,8 +84,23 @@ def action_id_for(dataset_id: str, kind: str, gstin: str, item_ids: list[str]) -
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
+REVERSAL_DEBIT_ACCOUNT = "ITC Reversal / Purchase Expense (Duplicate)"
+REVERSAL_CREDIT_ACCOUNT = "Input GST Credit Ledger"
+
+
+def build_reversal_preview(it: Item) -> dict[str, str]:
+    """Generate reversal journal preview strictly from normalised fields and refs (E18)."""
+    amount = f"{it.at_risk:.2f}"
+    return {
+        "narration": build_journal_narration(it),
+        "debit": REVERSAL_DEBIT_ACCOUNT,
+        "credit": REVERSAL_CREDIT_ACCOUNT,
+        "amount": amount,
+    }
+
+
 def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, Any]]:
-    """Compute the exact proposed actions for a reconciled report.
+    """Compute the exact proposed actions (with E18-safe previews) for a reconciled report.
 
     - One `vendor_email` per GSTIN covering all open vendor-email items for that GSTIN.
     - One `reversal_entry` per `DUPLICATE_IN_BOOKS` item.
@@ -107,6 +122,7 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
         refs = [it.books_ref for it in items if it.books_ref]
         total_risk = sum((it.at_risk for it in items), ZERO)
         aid = action_id_for(dataset_id, "vendor_email", gstin, item_ids)
+        subject, body = build_vendor_email_text(gstin, items, total_risk)
         actions.append(
             {
                 "action_id": aid,
@@ -116,6 +132,7 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
                 "refs": refs,
                 "amount_at_risk": f"{total_risk:.2f}",
                 "summary": f"Vendor email to {gstin} for {len(item_ids)} item(s), Rs {total_risk:.2f} at risk",
+                "preview": {"subject": subject, "body": body},
             }
         )
 
@@ -132,6 +149,7 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
                 "refs": refs,
                 "amount_at_risk": f"{it.at_risk:.2f}",
                 "summary": f"Reversal entry for duplicate {it.id} ({it.invoice_no}), Rs {it.at_risk:.2f}",
+                "preview": build_reversal_preview(it),
             }
         )
 

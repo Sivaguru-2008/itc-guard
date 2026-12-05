@@ -342,6 +342,15 @@ def test_gated_tool_rule2_exactly_once_already_executed(mcp_env):
     assert mcp_env["store"].count_rows("outbox") == 1
     assert mcp_env["store"].count_rows("ledger") == 1
 
+    # Preview must be byte-identical to the persisted outbox/ledger text (Phase 4A item 1)
+    outbox_row = mcp_env["store"].list_outbox(ds_id)[0]
+    assert email_act["preview"]["subject"] == outbox_row["subject"]
+    assert email_act["preview"]["body"] == outbox_row["body"]
+    ledger_row = mcp_env["store"].list_ledger(ds_id)[0]
+    assert rev_act["preview"]["narration"] == ledger_row["narration"]
+    assert rev_act["preview"]["amount"] == ledger_row["amount"]
+    assert rev_act["preview"]["debit"] and rev_act["preview"]["credit"]
+
 
 def test_gated_tool_rule3_cap_rejected(mcp_env):
     _copy_case("c00_rubric_example", mcp_env["inputs"])
