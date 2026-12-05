@@ -20,8 +20,8 @@ notes: [docs/PLATFORM_NOTES.md](docs/PLATFORM_NOTES.md).
 ```powershell
 git clone <repo-url> itc-guard
 cd itc-guard
-python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
+py -3 -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item .env.example .env      # fill in ITC_MODEL=<provider>/<model> for live TrueForge runs
 .\make.ps1 unit                  # run full pytest suite (no LLM needed)
 .\make.ps1 test                  # run dry-run end-to-end suite over all 19 cases (no LLM needed)
