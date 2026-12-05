@@ -1,0 +1,52 @@
+{
+  "confirmations": [
+    {
+      "item_id": "PR-6",
+      "choice": "gstr2b.csv:4"
+    }
+  ],
+  "expected_post_confirmation_totals": {
+    "books_itc": {
+      "amount": "18540.00",
+      "item_ids": [
+        "PR-2",
+        "PR-3",
+        "PR-4",
+        "PR-5",
+        "PR-6",
+        "PR-7"
+      ]
+    },
+    "gstr2b_itc": {
+      "amount": "16360.00",
+      "item_ids": [
+        "PR-2",
+        "PR-3",
+        "PR-4",
+        "PR-6",
+        "2B-6"
+      ]
+    },
+    "itc_supported_by_2b": {
+      "amount": "6640.00",
+      "item_ids": [
+        "PR-2",
+        "PR-3",
+        "PR-6"
+      ]
+    },
+    "at_risk": {
+      "amount": "11900.00",
+      "item_ids": [
+        "PR-3",
+        "PR-4",
+        "PR-5",
+        "PR-7"
+      ]
+    },
+    "held_pending_confirmation": {
+      "amount": "0.00",
+      "item_ids": []
+    }
+  }
+}

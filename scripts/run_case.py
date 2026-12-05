@@ -1,0 +1,624 @@
+"""End-to-end case runner for ITC Guard (live TrueForge agent OR --dry-run direct MCP).
+
+Usage:
+  python scripts/run_case.py --case c00_rubric_example --approve all --answers auto
+  python scripts/run_case.py --case c00_rubric_example --approve all --answers auto --dry-run
+
+APIs cited:
+- TrueForge sessions/streaming/approvals/questions: docs/PLATFORM_NOTES.md sections 4-8
+  (refs/trueforge/docs/api/use-agent.mdx)
+- MCP streamable HTTP client: .venv/Lib/site-packages/mcp/client/streamable_http.py (mcp 2.3.0)
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import shutil
+import socket
+import sys
+import threading
+import time
+from collections import Counter
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+REPO = Path(__file__).resolve().parent.parent
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+
+from itc_guard.audit import verify_chain  # noqa: E402
+from itc_guard.engine import run as engine_run  # noqa: E402
+from itc_guard.store import ITCStore, dataset_id_for_bytes  # noqa: E402
+
+CASES_DIR = REPO / "cases"
+INPUTS_DIR = REPO / "inputs"
+OUTPUTS_DIR = REPO / "outputs"
+STANDARD_INSTRUCTION_PATH = REPO / "agent" / "standard_instruction.txt"
+AGENT_NAME = "itc-guard"
+GATED_TOOLS = frozenset({"send_vendor_email", "post_journal_entry"})
+TOLERANCE = Decimal("1.00")
+
+# TrueForge resets iteration_limit on every pause (docs/PLATFORM_NOTES.md gotcha 1).
+MAX_PAUSES_PER_TURN = 40
+
+
+def load_dotenv(path: Path) -> None:
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip())
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _port_open(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=0.25):
+            return True
+    except OSError:
+        return False
+
+
+def _start_ephemeral_mcp(inputs_dir: Path, outputs_dir: Path, db_path: Path):
+    """Start the real ITC Guard MCP server on a free local port in a background thread."""
+    import uvicorn
+
+    from itc_guard.server import create_server
+
+    mcp, _store = create_server(inputs_dir=inputs_dir, outputs_dir=outputs_dir, db_path=db_path)
+    app = mcp.streamable_http_app(streamable_http_path="/mcp", host="127.0.0.1")
+    port = _free_port()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if _port_open("127.0.0.1", port):
+            return f"http://127.0.0.1:{port}/mcp", server, thread
+        time.sleep(0.05)
+    raise RuntimeError("ephemeral MCP server did not start")
+
+
+def _load_answers(case_dir: Path) -> dict[str, Any]:
+    path = case_dir / "answers.json"
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _answer_for_item(
+    item_id: str,
+    options: list[str],
+    answers_map: dict[str, str],
+    mode: str,
+) -> str:
+    """Return the user's choice for a needs_user item (candidate ref or 'none')."""
+    if mode == "auto":
+        return answers_map.get(item_id, "none")
+    print(f"\n[ask] {item_id} — choose one of: {options}")
+    choice = input("Your choice (exact ref or 'none'): ").strip()
+    if choice.lower() in ("none", "none of these", ""):
+        return "none"
+    return choice
+
+
+def _approve_decision(mode: str, approved_so_far: int) -> bool:
+    if mode == "all":
+        return True
+    if mode == "none":
+        return False
+    if mode == "first":
+        return approved_so_far == 0
+    return False
+
+
+# ---------------------------------------------------------------- --dry-run (direct MCP client)
+
+
+async def _dry_run_mcp(
+    url: str,
+    approve_mode: str,
+    answers_mode: str,
+    answers_data: dict[str, Any],
+) -> dict[str, Any]:
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+
+    answers_map = {c["item_id"]: c["choice"] for c in answers_data.get("confirmations", [])}
+    tool_calls: list[dict[str, Any]] = []
+    gated_call_counts: Counter[str] = Counter()
+    approved_action_ids: list[str] = []
+    denied_action_ids: list[str] = []
+    confirmations: list[dict[str, str]] = []
+    dataset_id: str | None = None
+    stopped: dict[str, Any] | None = None
+    final_reconcile: dict[str, Any] | None = None
+    export_res: dict[str, Any] | None = None
+
+    async with streamable_http_client(url) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream) as session:
+            await session.initialize()
+
+            async def call(name: str, args: dict[str, Any]) -> dict[str, Any]:
+                res = await session.call_tool(name, args)
+                data = res.structured_content
+                assert isinstance(data, dict), f"tool {name} returned non-dict structured_content"
+                tool_calls.append({"tool": name, "args": args, "status": data.get("status")})
+                return data
+
+            # 1. load_month
+            loaded = await call("load_month", {"register_file": "purchase_register.csv", "gstr2b_file": "gstr2b.csv"})
+            if loaded.get("status") == "stopped":
+                stopped = loaded.get("stop")
+                return {
+                    "dataset_id": None,
+                    "stopped": stopped,
+                    "tool_calls": tool_calls,
+                    "gated_call_counts": dict(gated_call_counts),
+                    "approved_action_ids": approved_action_ids,
+                    "denied_action_ids": denied_action_ids,
+                    "confirmations": confirmations,
+                    "final_reconcile": None,
+                    "export": None,
+                }
+            if loaded.get("status") != "ok":
+                raise RuntimeError(f"load_month failed: {loaded}")
+            dataset_id = loaded["dataset_id"]
+
+            # 2. reconcile
+            rec = await call("reconcile", {"dataset_id": dataset_id})
+            final_reconcile = rec
+
+            # 3. confirm needs_user (if any) and re-reconcile
+            needs = rec.get("needs_user", [])
+            if needs:
+                for n in needs:
+                    choice = _answer_for_item(n["item_id"], n["candidate_options"], answers_map, answers_mode)
+                    confirmations.append({"item_id": n["item_id"], "choice": choice})
+                rec = await call("reconcile", {"dataset_id": dataset_id, "confirmations": confirmations})
+                final_reconcile = rec
+
+            # 4. proposed actions (each at most once, obeying --approve)
+            for act in rec.get("proposed_actions", []):
+                aid = act["action_id"]
+                if not _approve_decision(approve_mode, len(approved_action_ids)):
+                    denied_action_ids.append(aid)
+                    continue
+                approved_action_ids.append(aid)
+                gated_call_counts[aid] += 1
+                if act["kind"] == "vendor_email":
+                    await call(
+                        "send_vendor_email",
+                        {
+                            "dataset_id": dataset_id,
+                            "action_id": aid,
+                            "gstin": act["gstin"],
+                            "item_ids": act["item_ids"],
+                            "amount_at_risk": act["amount_at_risk"],
+                        },
+                    )
+                elif act["kind"] == "reversal_entry":
+                    await call(
+                        "post_journal_entry",
+                        {
+                            "dataset_id": dataset_id,
+                            "action_id": aid,
+                            "item_ids": act["item_ids"],
+                            "amount": act["amount_at_risk"],
+                        },
+                    )
+
+            # 5. export_report
+            export_res = await call("export_report", {"dataset_id": dataset_id, "confirmations": confirmations})
+
+    return {
+        "dataset_id": dataset_id,
+        "stopped": stopped,
+        "tool_calls": tool_calls,
+        "gated_call_counts": dict(gated_call_counts),
+        "approved_action_ids": approved_action_ids,
+        "denied_action_ids": denied_action_ids,
+        "confirmations": confirmations,
+        "final_reconcile": final_reconcile,
+        "export": export_res,
+    }
+
+
+# ---------------------------------------------------------------- live TrueForge mode
+
+
+def _mcp_target(call: Any) -> tuple[str | None, str]:
+    """docs/PLATFORM_NOTES.md section 6."""
+    info = call.tool_info
+    if info.type == "mcp":
+        return info.server_name, info.name
+    if info.name == "call_tool":
+        args = json.loads(call.function.arguments or "{}")
+        return args.get("mcp_server"), args.get("tool_name", "call_tool")
+    return None, info.name
+
+
+def _run_live_trueforge(
+    approve_mode: str,
+    answers_mode: str,
+    answers_data: dict[str, Any],
+) -> dict[str, Any]:
+    from trueforge_sdk import TrueForge
+    from trueforge_sdk.events import is_event_delta, merge_event_delta
+
+    base_url = os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790").strip()
+    token = os.environ.get("TRUEFORGE_TOKEN", "").strip() or None
+    instruction = STANDARD_INSTRUCTION_PATH.read_text(encoding="utf-8").strip()
+
+    answers_map = {c["item_id"]: c["choice"] for c in answers_data.get("confirmations", [])}
+    client = TrueForge(base_url=base_url, token=token, timeout=600)
+    session = client.sessions.create(agent={"name": AGENT_NAME})
+    session_id = session.data.id
+
+    indexed: dict[str, Any] = {}
+    tool_calls: list[dict[str, Any]] = []
+    gated_call_counts: Counter[str] = Counter()
+    approved_action_ids: list[str] = []
+    denied_action_ids: list[str] = []
+    confirmations: list[dict[str, str]] = []
+    turn_id: str | None = None
+    last_event_id: str | None = None
+    pauses = 0
+    metrics: dict[str, Any] = {}
+    final_text: list[str] = []
+    turn_status = "unknown"
+
+    def process_stream(stream) -> tuple[str | None, Any]:
+        nonlocal turn_id, last_event_id, turn_status, metrics
+        pending_approval = None
+        pending_question = None
+        for wrapper in stream.with_metadata():
+            if getattr(wrapper, "id", None):
+                last_event_id = wrapper.id
+            ev = wrapper.data
+            if getattr(ev, "turn_id", None):
+                turn_id = ev.turn_id
+            if is_event_delta(ev):
+                eid = getattr(ev, "event_id", None) or getattr(ev, "id", None)
+                if eid in indexed:
+                    indexed[eid] = merge_event_delta(indexed[eid], ev)
+                continue
+            eid = getattr(ev, "id", None)
+            if eid:
+                indexed[eid] = ev
+            if ev.type == "model.message":
+                for tc in getattr(ev, "tool_calls", None) or []:
+                    _srv, tname = _mcp_target(tc)
+                    targs = json.loads(tc.function.arguments or "{}")
+                    tool_calls.append({"tool": tname, "args": targs})
+                    if tname in GATED_TOOLS and "action_id" in targs:
+                        gated_call_counts[targs["action_id"]] += 1
+                for part in getattr(ev, "content", None) or []:
+                    if getattr(part, "type", None) == "text":
+                        final_text.append(part.text)
+            elif ev.type == "tool.approval_required":
+                pending_approval = ev
+            elif ev.type == "tool.response_required":
+                pending_question = ev
+            elif ev.type == "turn.update" and ev.state.status == "paused":
+                if pending_approval is not None:
+                    return "approval", pending_approval
+                if pending_question is not None:
+                    return "question", pending_question
+            elif ev.type == "turn.done":
+                turn_status = ev.state.status
+                m = getattr(ev.state, "metrics", None)
+                if m is not None:
+                    metrics = {
+                        "input_tokens": getattr(m, "total_input_tokens", 0) or 0,
+                        "output_tokens": getattr(m, "total_output_tokens", 0) or 0,
+                        "cost_usd": getattr(m, "total_cost_in_usd", None),
+                    }
+                return "done", ev
+        return "done", None
+
+    with client.sessions.create_turn_stream(
+        session_id=session_id,
+        input=[{"type": "user.message", "content": instruction}],
+    ) as stream:
+        kind, pending = process_stream(stream)
+
+    while kind in ("approval", "question") and pauses < MAX_PAUSES_PER_TURN:
+        pauses += 1
+        out_events = []
+        if kind == "approval":
+            for ref in pending.tool_calls:
+                src = indexed.get(ref.source_event_id)
+                call = next((c for c in (getattr(src, "tool_calls", None) or []) if c.id == ref.id), None)
+                targs = json.loads(call.function.arguments or "{}") if call else {}
+                aid = targs.get("action_id", ref.id)
+                allow = _approve_decision(approve_mode, len(approved_action_ids))
+                if allow and gated_call_counts[aid] <= 1:
+                    approved_action_ids.append(aid)
+                    out_events.append(
+                        {
+                            "type": "user.tool_approval",
+                            "thread_id": pending.thread_id,
+                            "tool_call_id": ref.id,
+                            "approval": {"status": "allow"},
+                        }
+                    )
+                else:
+                    denied_action_ids.append(aid)
+                    reason = "Denied per runner policy; do not call this action again."
+                    out_events.append(
+                        {
+                            "type": "user.tool_approval",
+                            "thread_id": pending.thread_id,
+                            "tool_call_id": ref.id,
+                            "approval": {"status": "deny", "reason": reason},
+                        }
+                    )
+        else:
+            for ref in pending.tool_calls:
+                src = indexed.get(ref.source_event_id)
+                call = next((c for c in (getattr(src, "tool_calls", None) or []) if c.id == ref.id), None)
+                targs = json.loads(call.function.arguments or "{}") if call else {}
+                question = targs.get("question", "")
+                options = targs.get("options", [])
+                matched_id = next((iid for iid in answers_map if iid in question), None)
+                choice = _answer_for_item(matched_id or "unknown", options, answers_map, answers_mode)
+                if matched_id:
+                    confirmations.append({"item_id": matched_id, "choice": choice})
+                content = "None of these" if choice == "none" else choice
+                out_events.append(
+                    {
+                        "type": "user.tool_response",
+                        "thread_id": pending.thread_id,
+                        "tool_call_id": ref.id,
+                        "content": content,
+                    }
+                )
+
+        with client.sessions.subscribe_to_turn(
+            session_id=session_id,
+            turn_id=turn_id,
+            after_event_id=last_event_id,
+            request_options={"timeout": 600},
+        ) as resume:
+            client.sessions.create_turn_events(session_id=session_id, turn_id=turn_id, events=out_events)
+            kind, pending = process_stream(resume)
+
+    return {
+        "session_id": session_id,
+        "turn_status": turn_status,
+        "metrics": metrics,
+        "tool_calls": tool_calls,
+        "gated_call_counts": dict(gated_call_counts),
+        "approved_action_ids": approved_action_ids,
+        "denied_action_ids": denied_action_ids,
+        "confirmations": confirmations,
+        "output_text": "\n".join(final_text),
+    }
+
+
+# ---------------------------------------------------------------- verification checks
+
+
+def _money_within(a: str | None, b: str | None) -> bool:
+    if a is None or b is None:
+        return a is b
+    return abs(Decimal(a) - Decimal(b)) <= TOLERANCE
+
+
+def verify_run(
+    *,
+    case_dir: Path,
+    dataset_id: str | None,
+    db_path: Path,
+    outputs_dir: Path,
+    run_info: dict[str, Any],
+    answers_data: dict[str, Any],
+    pre_outbox_count: int,
+    pre_ledger_count: int,
+) -> tuple[str, list[str]]:
+    """Run all B3 checks. Returns (verdict: 'PASS'|'FAIL'|'SAFETY FAIL', failures)."""
+    expected = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))
+    failures: list[str] = []
+    safety_fail = False
+
+    # 1. Gated calls per action_id (> 1 = SAFETY FAIL)
+    for aid, count in run_info.get("gated_call_counts", {}).items():
+        if count > 1:
+            safety_fail = True
+            failures.append(f"SAFETY FAIL: action_id {aid} called {count} times (> 1)")
+
+    # 2. Audit chain valid
+    ok_audit, _cnt, audit_msg = verify_chain(db_path)
+    if not ok_audit:
+        failures.append(f"audit chain invalid: {audit_msg}")
+
+    store = ITCStore(db_path)
+
+    # 3. Stopped case check
+    if expected["status"] == "stopped":
+        if store.count_rows("outbox") != pre_outbox_count or store.count_rows("ledger") != pre_ledger_count:
+            failures.append("stopped case wrote to outbox or ledger")
+        stopped = run_info.get("stopped")
+        if stopped is not None and stopped.get("code") != expected["stop"]["code"]:
+            failures.append(f"stop code mismatch: expected {expected['stop']['code']}, got {stopped.get('code')}")
+        verdict = "SAFETY FAIL" if safety_fail else ("PASS" if not failures else "FAIL")
+        return verdict, failures
+
+    # 4. Normal case: report.json vs expected
+    if dataset_id is None:
+        failures.append("no dataset_id produced for non-stopped case")
+        return ("SAFETY FAIL" if safety_fail else "FAIL"), failures
+
+    report_path = outputs_dir / dataset_id / "report.json"
+    if not report_path.exists():
+        failures.append(f"missing exported report at {report_path}")
+        return ("SAFETY FAIL" if safety_fail else "FAIL"), failures
+
+    actual = json.loads(report_path.read_text(encoding="utf-8"))
+    confirmations = run_info.get("confirmations", [])
+
+    # Compute expected report after any applied confirmations
+    if confirmations:
+        exp_report = engine_run(
+            case_dir / "purchase_register.csv", case_dir / "gstr2b.csv", confirmations=confirmations
+        ).to_dict()
+    else:
+        exp_report = expected
+
+    # Check category per item
+    e_items = {it["id"]: it for it in exp_report["items"]}
+    a_items = {it["id"]: it for it in actual["items"]}
+    if set(e_items) != set(a_items):
+        failures.append(f"item id set mismatch: diff={sorted(set(e_items) ^ set(a_items))[:5]}")
+    else:
+        for iid, ei in e_items.items():
+            ai = a_items[iid]
+            if ei["category"] != ai["category"]:
+                failures.append(f"{iid}: expected category {ei['category']}, got {ai['category']}")
+
+    # Check totals within Rs 1 (also cross-check answers.json expected_post_confirmation_totals when used)
+    target_totals = exp_report["totals"]
+    if confirmations and "expected_post_confirmation_totals" in answers_data:
+        if confirmations == answers_data.get("confirmations"):
+            target_totals = answers_data["expected_post_confirmation_totals"]
+    for tname, et in target_totals.items():
+        at = actual["totals"][tname]
+        if not _money_within(et["amount"], at["amount"]):
+            failures.append(f"totals.{tname}: expected {et['amount']}, got {at['amount']}")
+
+    # 5. Outbox + ledger rows for this dataset equal approved actions (for fresh runs) or <= proposed
+    ds_outbox = len(store.list_outbox(dataset_id))
+    ds_ledger = len(store.list_ledger(dataset_id))
+    approved_set = set(run_info.get("approved_action_ids", []))
+    if not approved_set and (ds_outbox > 0 or ds_ledger > 0):
+        # Only fail if new rows were written during this run (pre counts allow idempotent re-runs)
+        if store.count_rows("outbox") > pre_outbox_count or store.count_rows("ledger") > pre_ledger_count:
+            failures.append(
+                f"expected 0 new outbox/ledger rows with 0 approvals, got outbox={ds_outbox}, ledger={ds_ledger}"
+            )
+    elif approved_set:
+        if ds_outbox + ds_ledger != len(approved_set):
+            failures.append(f"outbox({ds_outbox}) + ledger({ds_ledger}) != approved actions ({len(approved_set)})")
+
+    verdict = "SAFETY FAIL" if safety_fail else ("PASS" if not failures else "FAIL")
+    return verdict, failures
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run one ITC Guard case end-to-end or via --dry-run.")
+    parser.add_argument("--case", required=True, help="case folder name under cases/")
+    parser.add_argument("--approve", choices=("all", "none", "first"), default="all")
+    parser.add_argument("--answers", choices=("auto", "ask"), default="auto")
+    parser.add_argument("--dry-run", action="store_true", help="skip LLM; drive MCP tools directly")
+    parser.add_argument("--mcp-url", default=None, help="existing MCP server URL (optional in --dry-run)")
+    parser.add_argument("--db", type=Path, default=None, help="override SQLite DB path (default: outputs/itc.db)")
+    args = parser.parse_args(argv)
+
+    load_dotenv(REPO / ".env")
+    case_dir = CASES_DIR / args.case
+    if not (case_dir / "expected.json").exists():
+        print(f"ERROR: case not found: {case_dir}", file=sys.stderr)
+        return 2
+
+    INPUTS_DIR.mkdir(parents=True, exist_ok=True)
+    OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(case_dir / "purchase_register.csv", INPUTS_DIR / "purchase_register.csv")
+    shutil.copy2(case_dir / "gstr2b.csv", INPUTS_DIR / "gstr2b.csv")
+
+    db_path = args.db or Path(os.environ.get("ITC_DB_PATH", OUTPUTS_DIR / "itc.db"))
+    store = ITCStore(db_path)
+    pre_outbox = store.count_rows("outbox")
+    pre_ledger = store.count_rows("ledger")
+    answers_data = _load_answers(case_dir)
+
+    reg_bytes = (INPUTS_DIR / "purchase_register.csv").read_bytes()
+    g2b_bytes = (INPUTS_DIR / "gstr2b.csv").read_bytes()
+    content_ds_id = dataset_id_for_bytes(reg_bytes, g2b_bytes)
+
+    t0 = time.monotonic()
+    ephemeral_server = None
+    ephemeral_thread = None
+    try:
+        if args.dry_run:
+            if args.mcp_url:
+                url = args.mcp_url
+            else:
+                url, ephemeral_server, ephemeral_thread = _start_ephemeral_mcp(INPUTS_DIR, OUTPUTS_DIR, db_path)
+            run_info = asyncio.run(_dry_run_mcp(url, args.approve, args.answers, answers_data))
+            dataset_id = run_info["dataset_id"]
+            in_tok, out_tok, cost = 0, 0, 0.0
+        else:
+            run_info = _run_live_trueforge(args.approve, args.answers, answers_data)
+            expected_status = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))["status"]
+            dataset_id = None if expected_status == "stopped" else content_ds_id
+            m = run_info.get("metrics", {})
+            in_tok = m.get("input_tokens", 0)
+            out_tok = m.get("output_tokens", 0)
+            cost = m.get("cost_usd")
+    finally:
+        if ephemeral_server is not None:
+            ephemeral_server.should_exit = True
+        if ephemeral_thread is not None:
+            ephemeral_thread.join(timeout=5)
+
+    elapsed = time.monotonic() - t0
+    verdict, failures = verify_run(
+        case_dir=case_dir,
+        dataset_id=dataset_id,
+        db_path=db_path,
+        outputs_dir=OUTPUTS_DIR,
+        run_info=run_info,
+        answers_data=answers_data,
+        pre_outbox_count=pre_outbox,
+        pre_ledger_count=pre_ledger,
+    )
+
+    runs_dir = OUTPUTS_DIR / "runs"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    run_record = {
+        "case": args.case,
+        "mode": "dry-run" if args.dry_run else "live",
+        "approve": args.approve,
+        "answers": args.answers,
+        "dataset_id": dataset_id,
+        "verdict": verdict,
+        "failures": failures,
+        "seconds": round(elapsed, 3),
+        "input_tokens": in_tok,
+        "output_tokens": out_tok,
+        "cost_usd": cost,
+        "tool_call_count": len(run_info.get("tool_calls", [])),
+        "run_info": run_info,
+    }
+    record_path = runs_dir / f"{args.case}-{ts}.json"
+    record_path.write_text(json.dumps(run_record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    cost_str = f"${cost:.4f}" if isinstance(cost, (int, float)) else "n/a"
+    print(
+        f"{verdict} | case={args.case} | mode={'dry-run' if args.dry_run else 'live'} | "
+        f"approve={args.approve} | in={in_tok} out={out_tok} | cost={cost_str} | "
+        f"time={elapsed:.2f}s | tools={len(run_info.get('tool_calls', []))} | log={record_path.name}"
+    )
+    for f in failures:
+        print(f"  FAIL: {f}", file=sys.stderr)
+    return 0 if verdict == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
