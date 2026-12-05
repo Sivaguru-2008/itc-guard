@@ -536,3 +536,37 @@ def test_audit_chain_and_tamper_detection(mcp_env):
         text=True,
     )
     assert proc2.returncode == 1 and "BROKEN at row 2" in proc2.stdout
+
+
+def test_decision22_none_path_joins_vendor_email_with_new_action_id(mcp_env):
+    """Decision 22: answering 'none' moves PROBABLE_MATCH to MISSING_IN_2B and updates proposed vendor_email."""
+    _copy_case("c00_rubric_example", mcp_env["inputs"])
+    url = mcp_env["url"]
+    ds_id = call_tool(url, "load_month", {"register_file": "purchase_register.csv", "gstr2b_file": "gstr2b.csv"})[
+        "dataset_id"
+    ]
+    before = call_tool(url, "reconcile", {"dataset_id": ds_id})
+    before_ids = {a["action_id"] for a in before["proposed_actions"]}
+
+    after = call_tool(url, "reconcile", {"dataset_id": ds_id, "confirmations": [{"item_id": "PR-6", "choice": "none"}]})
+    assert after["needs_user"] == []
+    assert after["category_counts"]["MISSING_IN_2B"] == 2
+    assert after["category_counts"]["MISSING_IN_BOOKS"] == 2
+    assert after["totals"]["held_pending_confirmation"] == {"amount": "0.00", "item_count": 0}
+    # PR-6's GSTIN (27DJDXA7536I6ZL) now has a new vendor_email action
+    v3_act = next(a for a in after["proposed_actions"] if a["gstin"] == "27DJDXA7536I6ZL")
+    assert v3_act["action_id"] not in before_ids
+    assert v3_act["item_ids"] == ["PR-6"] and v3_act["amount_at_risk"] == "1440.00"
+
+    res = call_tool(
+        url,
+        "send_vendor_email",
+        {
+            "dataset_id": ds_id,
+            "action_id": v3_act["action_id"],
+            "gstin": v3_act["gstin"],
+            "item_ids": v3_act["item_ids"],
+            "amount_at_risk": v3_act["amount_at_risk"],
+        },
+    )
+    assert res["status"] == "executed"

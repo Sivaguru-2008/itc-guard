@@ -116,3 +116,18 @@ def test_c17_cp1252_rupee_repaired_reason():
     report = run(case / "purchase_register.csv", case / "gstr2b.csv")
     repaired = [it for it in report.items if "currency symbol repaired" in it.reason]
     assert len(repaired) == 6
+
+
+@pytest.mark.parametrize("case_name", ["c00_rubric_example", "c07_typo", "c13_ambiguous"])
+def test_answers_and_answers_none_paths(case_name):
+    """Decision 22: verify both positive confirmations (answers.json) and 'none' path (answers_none.json)."""
+    case = CASES / case_name
+    for fname, expect_none in (("answers.json", False), ("answers_none.json", True)):
+        ans = json.loads((case / fname).read_text(encoding="utf-8"))
+        report = run(case / "purchase_register.csv", case / "gstr2b.csv", confirmations=ans["confirmations"])
+        assert report.totals.to_dict() == ans["expected_post_confirmation_totals"]
+        assert report.totals.held_pending_confirmation.amount == 0
+        if expect_none:
+            for c in ans["confirmations"]:
+                it = next(x for x in report.items if x.id == c["item_id"])
+                assert it.category == "MISSING_IN_2B" and it.action == "vendor_email"

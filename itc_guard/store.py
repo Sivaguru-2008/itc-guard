@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS datasets (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS dataset_confirmations (
+    dataset_id TEXT PRIMARY KEY,
+    confirmations_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS action_executions (
     action_id TEXT PRIMARY KEY,
     dataset_id TEXT NOT NULL,
@@ -240,6 +246,29 @@ class ITCStore:
             )
             conn.execute("COMMIT")
 
+    def save_confirmations(self, dataset_id: str, confirmations: list[dict[str, str]] | None) -> None:
+        now = datetime.now(UTC).isoformat()
+        payload = json.dumps(confirmations or [], sort_keys=True)
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """
+                INSERT INTO dataset_confirmations (dataset_id, confirmations_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(dataset_id) DO UPDATE SET confirmations_json = excluded.confirmations_json,
+                                                      updated_at = excluded.updated_at
+                """,
+                (dataset_id, payload, now),
+            )
+            conn.execute("COMMIT")
+
+    def get_confirmations(self, dataset_id: str) -> list[dict[str, str]]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT confirmations_json FROM dataset_confirmations WHERE dataset_id = ?", (dataset_id,)
+            ).fetchone()
+        return json.loads(row["confirmations_json"]) if row else []
+
     def get_dataset(self, dataset_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM datasets WHERE dataset_id = ?", (dataset_id,)).fetchone()
@@ -272,7 +301,8 @@ class ITCStore:
         _before_second_insert: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         """Execute send_vendor_email enforcing server-side rules 1-5 atomically."""
-        report = self.run_engine_for_dataset(dataset_id)
+        confirmations = self.get_confirmations(dataset_id)
+        report = self.run_engine_for_dataset(dataset_id, confirmations=confirmations)
         if report is None:
             return {"status": "rejected_not_proposed", "reason": f"unknown dataset_id {dataset_id!r}"}
 
@@ -381,7 +411,8 @@ class ITCStore:
         _before_second_insert: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         """Execute post_journal_entry enforcing server-side rules 1-5 atomically."""
-        report = self.run_engine_for_dataset(dataset_id)
+        confirmations = self.get_confirmations(dataset_id)
+        report = self.run_engine_for_dataset(dataset_id, confirmations=confirmations)
         if report is None:
             return {"status": "rejected_not_proposed", "reason": f"unknown dataset_id {dataset_id!r}"}
 

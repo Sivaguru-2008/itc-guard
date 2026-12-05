@@ -229,6 +229,8 @@ def create_server(
                 "error": {"code": "unknown_dataset", "message": f"unknown dataset_id {dataset_id!r}"},
             }
 
+        store.save_confirmations(dataset_id, confirmations)
+
         assert report.totals is not None and report.category_counts is not None
         t = report.totals
         compact_totals = {

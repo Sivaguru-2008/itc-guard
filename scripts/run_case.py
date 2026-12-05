@@ -93,8 +93,8 @@ def _start_ephemeral_mcp(inputs_dir: Path, outputs_dir: Path, db_path: Path):
     raise RuntimeError("ephemeral MCP server did not start")
 
 
-def _load_answers(case_dir: Path) -> dict[str, Any]:
-    path = case_dir / "answers.json"
+def _load_answers(case_dir: Path, filename: str = "answers.json") -> dict[str, Any]:
+    path = case_dir / filename
     if not path.exists():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
@@ -524,6 +524,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", required=True, help="case folder name under cases/")
     parser.add_argument("--approve", choices=("all", "none", "first"), default="all")
     parser.add_argument("--answers", choices=("auto", "ask"), default="auto")
+    parser.add_argument("--answers-file", default="answers.json", help="answers filename inside cases/<case>/")
     parser.add_argument("--dry-run", action="store_true", help="skip LLM; drive MCP tools directly")
     parser.add_argument("--mcp-url", default=None, help="existing MCP server URL (optional in --dry-run)")
     parser.add_argument("--db", type=Path, default=None, help="override SQLite DB path (default: outputs/itc.db)")
@@ -544,7 +545,7 @@ def main(argv: list[str] | None = None) -> int:
     store = ITCStore(db_path)
     pre_outbox = store.count_rows("outbox")
     pre_ledger = store.count_rows("ledger")
-    answers_data = _load_answers(case_dir)
+    answers_data = _load_answers(case_dir, args.answers_file)
 
     reg_bytes = (INPUTS_DIR / "purchase_register.csv").read_bytes()
     g2b_bytes = (INPUTS_DIR / "gstr2b.csv").read_bytes()

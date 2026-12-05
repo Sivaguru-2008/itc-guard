@@ -206,6 +206,11 @@ Makefile or make.ps1
     "currency symbol repaired" to the reason.
 21. **Confirmed: E1–E21 as recorded** (Phase 2b). `RUBRIC.md` states E9 in one plain sentence:
     "A matched invoice counts at its purchase-register (books) tax amount."
+22. **"None of these" confirmation path** (Phase 4A): a `PROBABLE_MATCH` or `AMBIGUOUS_MATCH` item
+    answered `"none"` becomes `MISSING_IN_2B` (at risk; `action = "vendor_email"`, joining that
+    GSTIN's `vendor_email` proposed action, which gets a new `action_id` because `item_ids`
+    changed); every candidate 2B row it held (if not claimed by another confirmed item) becomes
+    `MISSING_IN_BOOKS`.
 
 ### Engineer's choices, confirmed (Phase 2b, decision 21)
 

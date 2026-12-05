@@ -290,17 +290,16 @@ def classify(
                 candidate_refs=(g.ref,),
             )
         elif choice.lower() == "none":
-            # User rejected the match; g stays unused (becomes MISSING_IN_BOOKS).
+            # Decision 22: answered "none" -> MISSING_IN_2B (at risk, vendor_email); g becomes MISSING_IN_BOOKS.
             books_items[br] = _item(
-                "PROBABLE_MATCH",
+                "MISSING_IN_2B",
                 b,
                 None,
                 base_reason + "; rejected by user (no 2B match)",
                 books_tax=b.tax,
                 gstr2b_tax=None,
                 at_risk=b.tax,
-                action=None,
-                candidate_refs=(g.ref,),
+                action="vendor_email",
             )
         elif choice == g.ref or choice.lower() == "confirm":
             used_g.add(g.row)
@@ -342,16 +341,16 @@ def classify(
                 candidate_refs=cand_refs,
             )
         elif choice.lower() == "none":
+            # Decision 22: answered "none" -> MISSING_IN_2B (at risk, vendor_email); candidate 2B rows stay unmatched.
             books_items[br] = _item(
-                "AMBIGUOUS_MATCH",
+                "MISSING_IN_2B",
                 b,
                 None,
                 base_reason + "; rejected by user (no 2B match)",
                 books_tax=b.tax,
                 gstr2b_tax=None,
                 at_risk=b.tax,
-                action=None,
-                candidate_refs=cand_refs,
+                action="vendor_email",
             )
         elif choice in cand_by_ref:
             chosen_g = cand_by_ref[choice]

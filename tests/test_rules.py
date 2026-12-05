@@ -298,16 +298,17 @@ def test_ambiguous_match_confirm_choice_and_none(tmp_path):
     )
     assert cats(r) == {"PR-2": "AMBIGUOUS_MATCH", "2B-2": "MISSING_IN_BOOKS"}
     assert r.totals.held_pending_confirmation.item_ids == ()
-    # Confirm choosing "none"
+    # Confirm choosing "none" (decision 22 -> MISSING_IN_2B, vendor_email, candidate 2B rows stay MISSING_IN_BOOKS)
     r_none = recon(tmp_path, books, g2b, confirmed={"PR-2": "none"})
     pr_none = item(r_none, "PR-2")
     assert (pr_none.category, pr_none.gstr2b_ref, pr_none.itc_supported_by_2b, pr_none.at_risk, pr_none.action) == (
-        "AMBIGUOUS_MATCH",
+        "MISSING_IN_2B",
         None,
         0,
         D("180.00"),
-        None,
+        "vendor_email",
     )
+    assert cats(r_none) == {"PR-2": "MISSING_IN_2B", "2B-2": "MISSING_IN_BOOKS", "2B-3": "MISSING_IN_BOOKS"}
     assert r_none.totals.held_pending_confirmation.item_ids == ()
 
 
