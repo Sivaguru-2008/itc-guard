@@ -198,6 +198,19 @@ Cases the spec and decisions 1–11 do not settle. The rubric (`docs/RUBRIC.md`)
   `held_pending_confirmation` = unconfirmed `PROBABLE_MATCH` items.
 - E15. Row refs use the input file's actual name; ids are always `PR-<row>` / `2B-<row>`.
 - E16. `VALUE_MISMATCH` asks for a vendor email even when the 2B shows more tax than the books.
+- E17. An invoice number with no letters or digits after normalisation (e.g. `//-`) is `INVALID_ROW`.
+  Amounts must be plain decimals: exponents (`1e3`), `NaN`, `Infinity` and `(100)` are not numbers;
+  a date with a time part is not a date.
+- E18. Reasons are engine text only and never quote a CSV cell (prompt-injection safety); normalised
+  invoice numbers (letters and digits only) and refs may appear in them.
+- E19. Reading: the first non-blank record is the header and Excel row numbers count records, so a
+  quoted cell spanning lines is one row. Short rows read missing cells as blank; a repeated header
+  name uses its first column.
+- E20. A confirmed `PROBABLE_MATCH` keeps its category, has `claimable` = books tax, `at_risk` 0 and
+  action null, and leaves `held_pending_confirmation`. Confirming an id that is not a
+  `PROBABLE_MATCH` item is an error.
+- E21. A missing or unreadable file is an error raised to the caller, not one of the three whole-file
+  stops (the server will turn it into a message in Phase 3).
 
 ## Reused work (declared in the brief)
 

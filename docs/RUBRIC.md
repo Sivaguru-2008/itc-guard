@@ -260,3 +260,7 @@ These are fixed so that your hand calculation and ITC Guard agree:
 - Duplicates are looked for among valid rows only.
 - Probable matches are assigned working **down the register**.
 - Invalid rows show no tax amount and count in no total.
+- Within ₹1 and within 7 days are inclusive: a difference of exactly ₹1.00, or exactly 7 days, still counts.
+- An invoice number made only of punctuation (e.g. `//-`) is invalid; `1e3`, `NaN` and `(100)` are not amounts.
+- Blank rows are skipped but keep their Excel row numbers, so refs still point at the right row.
+- Confirming a probable match moves its books tax from at risk to claimable.
