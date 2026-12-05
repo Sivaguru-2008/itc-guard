@@ -58,10 +58,13 @@ Always include this disclaimer verbatim on your summary:
        `Item | Category | Books ref | 2B ref | Amount (At Risk / Tax) | Action`
      - The **disclaimer line** verbatim.
 
-4. **Preview and request proposed actions (each at most ONCE):**
-   - Before requesting each action, display its `preview` from `proposed_actions` in the Generative
-     UI (`subject` + `body` for `vendor_email`; `debit`, `credit`, `amount`, `narration` for
-     `reversal_entry`), then call the gated tool:
+4. **Preview and request EVERY proposed action (each at most ONCE):**
+   - Start with `reconcile.proposed_actions`. If `reconcile.proposed_actions_has_more` is true,
+     call `list_actions(dataset_id, page=2, confirmations=...)`, `page=3`, ... until `has_more` is
+     false so you do not miss any proposed action.
+   - Before requesting each action, display its `preview` in the Generative UI (`subject` + `body`
+     for `vendor_email`; `debit`, `credit`, `amount`, `narration` for `reversal_entry`), then call
+     the gated tool:
      - If `kind == "vendor_email"`, call `send_vendor_email(dataset_id, action_id, gstin, item_ids, amount_at_risk)` copying every argument verbatim.
      - If `kind == "reversal_entry"`, call `post_journal_entry(dataset_id, action_id, item_ids, amount)` copying `amount` from `amount_at_risk` verbatim.
    - After any response (`executed`, `already_executed`, `rejected_*`) or user denial, move on to the

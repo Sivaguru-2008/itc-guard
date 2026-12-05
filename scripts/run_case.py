@@ -192,8 +192,20 @@ async def _dry_run_mcp(
                 rec = await call("reconcile", {"dataset_id": dataset_id, "confirmations": confirmations})
                 final_reconcile = rec
 
-            # 4. proposed actions (each at most once, obeying --approve)
-            for act in rec.get("proposed_actions", []):
+            # 4. proposed actions (page via list_actions if has_more, each at most once, obeying --approve)
+            all_actions = list(rec.get("proposed_actions", []))
+            if rec.get("proposed_actions_has_more"):
+                page = 2
+                while True:
+                    paged = await call(
+                        "list_actions", {"dataset_id": dataset_id, "page": page, "confirmations": confirmations}
+                    )
+                    all_actions.extend(paged.get("proposed_actions", []))
+                    if not paged.get("has_more"):
+                        break
+                    page += 1
+
+            for act in all_actions:
                 aid = act["action_id"]
                 if not _approve_decision(approve_mode, len(approved_action_ids)):
                     denied_action_ids.append(aid)

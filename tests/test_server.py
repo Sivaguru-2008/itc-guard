@@ -109,6 +109,7 @@ def test_tool_list_annotations_and_structured_output(mcp_env):
     expected_names = {
         "load_month",
         "reconcile",
+        "list_actions",
         "list_items",
         "explain_item",
         "export_report",
@@ -116,7 +117,7 @@ def test_tool_list_annotations_and_structured_output(mcp_env):
         "post_journal_entry",
     }
     assert set(tools) == expected_names
-    for name in ("load_month", "reconcile", "list_items", "explain_item"):
+    for name in ("load_month", "reconcile", "list_actions", "list_items", "explain_item"):
         assert tools[name].annotations.read_only_hint is True
     assert tools["export_report"].annotations.read_only_hint is False
     assert tools["export_report"].annotations.destructive_hint is False
@@ -570,3 +571,29 @@ def test_decision22_none_path_joins_vendor_email_with_new_action_id(mcp_env):
         },
     )
     assert res["status"] == "executed"
+
+
+def test_list_actions_paging_over_30_actions(mcp_env):
+    """Phase 4A item 3: case with 35+ actions pages cleanly at 20 per page."""
+    from helpers import load_gen_case
+
+    gen = load_gen_case()
+    reg_b, g2b_b, _ = gen.build_case(120, 777, {"dup": 35})
+    (mcp_env["inputs"] / "purchase_register.csv").write_bytes(reg_b)
+    (mcp_env["inputs"] / "gstr2b.csv").write_bytes(g2b_b)
+
+    url = mcp_env["url"]
+    ds_id = call_tool(url, "load_month", {"register_file": "purchase_register.csv", "gstr2b_file": "gstr2b.csv"})[
+        "dataset_id"
+    ]
+    rec = call_tool(url, "reconcile", {"dataset_id": ds_id})
+    assert rec["proposed_actions_total"] == 35
+    assert len(rec["proposed_actions"]) == 20
+    assert rec["proposed_actions_has_more"] is True
+
+    p2 = call_tool(url, "list_actions", {"dataset_id": ds_id, "page": 2})
+    assert p2["status"] == "ok" and p2["page"] == 2 and p2["total_pages"] == 2
+    assert len(p2["proposed_actions"]) == 15 and p2["has_more"] is False
+
+    ids_all = [a["action_id"] for a in rec["proposed_actions"]] + [a["action_id"] for a in p2["proposed_actions"]]
+    assert len(ids_all) == 35 and len(set(ids_all)) == 35

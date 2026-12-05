@@ -35,6 +35,7 @@ HOST = "127.0.0.1"
 PORT = 8765
 MCP_PATH = "/mcp"
 PAGE_SIZE = 25
+ACTIONS_PAGE_SIZE = 20
 
 RULE_BY_CATEGORY = {
     "INVALID_ROW": "Rule 1: INVALID_ROW (format/check-digit/empty/non-numeric/negative/zero taxable)",
@@ -246,7 +247,7 @@ def create_server(
                 "item_count": len(t.held_pending_confirmation.item_ids),
             },
         }
-        needs_user = [
+        all_needs = [
             {
                 "item_id": it.id,
                 "category": it.category,
@@ -261,7 +262,7 @@ def create_server(
             for it in report.items
             if it.category in ("PROBABLE_MATCH", "AMBIGUOUS_MATCH") and it.action == "ask_user"
         ]
-        proposed_actions = compute_proposed_actions(dataset_id, report)
+        all_actions = compute_proposed_actions(dataset_id, report)
 
         res = {
             "status": "ok",
@@ -269,10 +270,60 @@ def create_server(
             "disclaimer": REPORT_DISCLAIMER,
             "category_counts": report.category_counts,
             "totals": compact_totals,
-            "needs_user": needs_user,
-            "proposed_actions": proposed_actions,
+            "needs_user": all_needs[:ACTIONS_PAGE_SIZE],
+            "needs_user_total": len(all_needs),
+            "proposed_actions": all_actions[:ACTIONS_PAGE_SIZE],
+            "proposed_actions_total": len(all_actions),
+            "proposed_actions_has_more": len(all_actions) > ACTIONS_PAGE_SIZE,
         }
         store.log_audit("reconcile", args, "ok", dataset_id)
+        return res
+
+    @mcp.tool(
+        description=(
+            "Page through proposed_actions (20 per page) when reconcile.proposed_actions_has_more is true. "
+            "Pass the same confirmations used in reconcile. Do NOT call if proposed_actions_has_more is false."
+        ),
+        annotations=ToolAnnotations(read_only_hint=True),
+    )
+    def list_actions(
+        dataset_id: str,
+        page: int = 1,
+        confirmations: list[dict[str, str]] | None = None,
+    ) -> dict[str, Any]:
+        args = {"dataset_id": dataset_id, "page": page, "confirmations": confirmations or []}
+        if page < 1:
+            store.log_audit("list_actions", args, "error:invalid_page", dataset_id)
+            return {"status": "error", "error": {"code": "invalid_page", "message": "page must be >= 1"}}
+        try:
+            report = store.run_engine_for_dataset(dataset_id, confirmations=confirmations)
+        except ValueError as e:
+            store.log_audit("list_actions", args, "error:invalid_confirmation", dataset_id)
+            return {"status": "error", "error": {"code": "invalid_confirmation", "message": str(e)}}
+
+        if report is None:
+            store.log_audit("list_actions", args, "error:unknown_dataset", dataset_id)
+            return {
+                "status": "error",
+                "error": {"code": "unknown_dataset", "message": f"unknown dataset_id {dataset_id!r}"},
+            }
+
+        all_actions = compute_proposed_actions(dataset_id, report)
+        total_actions = len(all_actions)
+        total_pages = max(1, (total_actions + ACTIONS_PAGE_SIZE - 1) // ACTIONS_PAGE_SIZE)
+        start = (page - 1) * ACTIONS_PAGE_SIZE
+        chunk = all_actions[start : start + ACTIONS_PAGE_SIZE]
+        res = {
+            "status": "ok",
+            "dataset_id": dataset_id,
+            "page": page,
+            "page_size": ACTIONS_PAGE_SIZE,
+            "total_actions": total_actions,
+            "total_pages": total_pages,
+            "has_more": page < total_pages,
+            "proposed_actions": chunk,
+        }
+        store.log_audit("list_actions", args, "ok", dataset_id)
         return res
 
     @mcp.tool(
