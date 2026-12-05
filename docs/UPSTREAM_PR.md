@@ -1,108 +1,107 @@
-# TrueForge upstream PR prep — Phase 4D
+# TrueForge upstream PR prep — Phase 4E (split PRs)
 
-No PR was opened, and nothing was posted or pushed. The implementation is committed on the local branch `refs/trueforge` → `fix/iteration-limit-per-turn`.
+No PR was opened, and nothing was posted or pushed. Both branches live locally in `refs/trueforge`, rebased onto upstream base `7b47961` (`Add list_artifacts tool (#1568)`).
 
-## PR title
+---
+
+## PR 1 — Docs: `iteration_limit` default and per-phase semantics
+
+- **Local branch:** `refs/trueforge` → `docs/iteration-limit-semantics` (commit `d0df073`, base `7b47961`)
+
+### PR title
+
+`docs: clarify per-phase iteration_limit semantics and default 512`
+
+### PR description
+
+`docs/create-agent/overview.mdx` previously stated in the **Iteration limit** accordion that `iteration_limit` defaults to `100` and limits a single turn, while the `config` table below already lists `512` (matching `DEFAULT_AGENT_CONFIG_ITERATION_LIMIT` in source) and the runtime resets `this.iterations` after approval or question pauses (`AgentThread.resetRunningPhaseMetrics()`).
+
+This docs-only PR updates `docs/create-agent/overview.mdx` so both sections agree on:
+
+1. The default value of `512`.
+2. `iteration_limit` counting per resumed phase, because approval and question pauses start a new phase.
+
+### Diff stat
+
+```text
+ docs/create-agent/overview.mdx | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+```
+
+### Checks
+
+- `pnpm format:check` — passed (`All matched files use Prettier code style!`; note `.prettierignore` excludes `*.mdx`, so LF line endings and MDX text on `docs/create-agent/overview.mdx` were verified directly).
+
+---
+
+## PR 2 — Feature: opt-in `turn_iteration_limit`
+
+- **Local branch:** `refs/trueforge` → `fix/iteration-limit-per-turn` (commit `fa54a84`, base `7b47961`)
+
+### PR title
 
 `feat(core): add opt-in turn-wide iteration limit`
 
-## Issue and reproduction
+### Issue and finding
 
-`iteration_limit` resets when an agent pauses for approval or a user question. With a model that repeatedly requests an approval-gated tool, the limit therefore applies to each resumed phase rather than the whole turn. In the Ollama 7B spike, the agent reached 157 approval pauses in one turn with `iteration_limit: 10`.
+`iteration_limit` resets when an agent pauses for approval or a user question, because `TurnHandle` calls `orchestrator.resetRunningPhaseMetrics()` on pause (`AgentThread.resetRunningPhaseMetrics()` sets `this.iterations = 0`). With a model that repeatedly requests an approval-gated tool, `iteration_limit` therefore caps each resumed phase rather than the whole turn. In our Ollama 7B spike, the agent reached 157 approval pauses in one turn with `iteration_limit: 10`.
 
-The regression fixture uses a model that keeps calling an approval-gated tool, with each call approved. Before the fix, `iteration_limit: 2` allowed the flow to reach a third pause because the count restarted when the first two phases ended.
+This PR preserves the existing per-phase `iteration_limit` default for backwards compatibility and adds an opt-in `config.turn_iteration_limit` (`1–1024`, unset by default) that enforces a cap across approval/question pauses and turn rebuilds.
 
-## Finding and the two readings
+### PR description
 
-The docs had promised a turn-wide cap:
+- Adds `turn_iteration_limit` (`z.number().int().positive().max(1024).optional()`) to `RuntimeConfigSchema` in `packages/trueforge-core/src/agent-session/schemas/agentSpec.ts` and `turnIterationLimit` to `AgentDefinition` / `TurnResourceResolver`.
+- Adds `TurnIterationCounter` shared across the main thread and sub-agents for a turn, constructed in `SessionHandle.assembleTurn()` (`0` for new turns, `input.previous?.snapshot.metrics.turn_iterations ?? 0` when `input.resuming` is true).
+- Persists `turn_iterations` inside existing `AgentThreadMetrics` (`checkpoint.metrics.turn_iterations` in `TurnMetricsCheckpoint`) rather than adding new `TurnCheckpoint` / store columns or touching Postgres/SQLite turn queries and types:
+  - `AgentThread.stepLLMCall()` increments `this.metrics.turn_iterations` alongside `this.iterations`, and `resetRunningPhaseMetrics()` clears the per-phase delta.
+  - `addAgentThreadMetrics()` sums `turn_iterations`, so existing `foldTurnMetricsCheckpoint()` + `jsonbSetTurnMetrics()` in Postgres, SQLite, and `InMemorySessionStore` fold and persist the cumulative turn count atomically across pause, resume, and terminal transitions.
+  - `toTurnMetrics()` and `recordedTurnMetrics()` keep emitting only the 7 billable fields, leaving `TurnMetrics`, `TurnState`, and `openapi.json` unchanged.
+- Keeps `turnIterationCounter` optional on `AgentThreadConstructorInput` so existing callers and test fixtures require no boilerplate edits.
+- Documents `turn_iteration_limit` in `docs/create-agent/overview.mdx` without duplicating PR 1's `iteration_limit` edits. No generated SDK or OpenAPI files are modified.
 
-> “Max agent-loop iterations per turn (1–1024). A safety stop for runaway loops.”
+### Diff stat
 
-The pause path instead reset the running phase. Its source comment says:
+- **Before (Phase 4D):** `40 files changed, 287 insertions(+), 11 deletions(-)`
+- **After (Phase 4E):** `15 files changed, 329 insertions(+), 5 deletions(-)`
 
-> “Drop this running phase's totals. The next one starts from zero.”
+```text
+ .changeset/quiet-tigers-turn.md                    |   5 +
+ docs/create-agent/overview.mdx                     |   3 +
+ .../src/agent-session/SessionHandle.ts             |  13 ++
+ .../src/agent-session/TurnResourceResolver.ts      |   1 +
+ .../src/agent-session/schemas/agentSpec.ts         |   7 +
+ .../src/core/runtime/AgentDefinition.ts            |   1 +
+ .../trueforge-core/src/core/runtime/AgentThread.ts |  17 ++
+ .../src/core/runtime/AgentThread.types.ts          |   2 +
+ .../src/core/runtime/TurnIterationCounter.ts       |  16 ++
+ .../trueforge-core/src/core/runtime/metrics.ts     |   2 +
+ .../tests/agent-session/agentSpecDefaults.test.ts  |  18 ++
+ .../agent-session/store/storeContractSuite.ts      |  13 +-
+ .../tests/agent-session/testHelpers.ts             |   1 +
+ .../tests/agent-session/turnResume.test.ts         | 229 +++++++++++++++++++++
+ .../tests/orchestration/helpers/helpers.ts         |   6 +-
+ 15 files changed, 329 insertions(+), 5 deletions(-)
+```
 
-`AgentThread.resetRunningPhaseMetrics()` also sets `this.iterations = 0`, and `TurnHandle` calls it after a pause. These support two readings:
-
-1. **Turn-wide contract:** the docs describe the intended safety cap, so the iteration count should span approval and question pauses.
-2. **Per-phase contract:** the reset is intentional, so `iteration_limit` applies to each running phase and the docs overstated its scope.
-
-This PR preserves the existing per-phase behavior by default and adds an explicit opt-in for the first reading. That keeps existing agents compatible while allowing callers that need a whole-turn bound to configure one.
-
-## PR description
-
-An approval or question pause starts a new agent phase, and `iteration_limit` currently resets with that phase. This can let a turn exceed the configured count when a model repeatedly requests gated actions; our Ollama 7B spike reached 157 approval pauses with `iteration_limit: 10`.
-
-The docs previously described `iteration_limit` as applying per turn, while the pause code resets the phase counter. The code comment and runtime behavior support a per-phase reading, so this change keeps that behavior as the default and adds the opt-in `turn_iteration_limit` for users who need a cap across the full turn.
-
-The new field is validated as a positive integer up to 1024, documented in the agent config, and enforced with a counter that persists through approval/question pauses and turn rebuilds. Reaching it ends the turn through the existing iteration-limit path. The docs now say that `iteration_limit` applies per resumed phase and use the source constant's default of 512. No SDK or `openapi.json` generation was run, and no generated SDK or OpenAPI files are included, as fork PRs should change source only.
-
-## Files changed
-
-The branch changes these 40 files:
-
-- `.changeset/quiet-tigers-turn.md`
-- `docs/create-agent/overview.mdx`
-- `packages/trueforge-core/src/agent-session/SessionHandle.ts`
-- `packages/trueforge-core/src/agent-session/TurnHandle.ts`
-- `packages/trueforge-core/src/agent-session/TurnResourceResolver.ts`
-- `packages/trueforge-core/src/agent-session/models/TurnRecord.ts`
-- `packages/trueforge-core/src/agent-session/schemas/agentSpec.ts`
-- `packages/trueforge-core/src/agent-session/store/ISessionStore.ts`
-- `packages/trueforge-core/src/agent-session/store/InMemorySessionStore.ts`
-- `packages/trueforge-core/src/core/runtime/AgentDefinition.ts`
-- `packages/trueforge-core/src/core/runtime/AgentThread.ts`
-- `packages/trueforge-core/src/core/runtime/AgentThread.types.ts`
-- `packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts`
-- `packages/trueforge-core/src/core/runtime/TurnIterationCounter.ts`
-- `packages/trueforge-core/tests/agent-session/agentSpecDefaults.test.ts`
-- `packages/trueforge-core/tests/agent-session/autoModel.test.ts`
-- `packages/trueforge-core/tests/agent-session/capabilityState.test.ts`
-- `packages/trueforge-core/tests/agent-session/resolveAgentSpec.test.ts`
-- `packages/trueforge-core/tests/agent-session/store/storeContractSuite.ts`
-- `packages/trueforge-core/tests/agent-session/testHelpers.ts`
-- `packages/trueforge-core/tests/agent-session/turnResume.test.ts`
-- `packages/trueforge-core/tests/core/llm/toOpenAIChatMessage.test.ts`
-- `packages/trueforge-core/tests/core/runtime/deferredLoading.test.ts`
-- `packages/trueforge-core/tests/core/runtime/finishReasonError.test.ts`
-- `packages/trueforge-core/tests/core/runtime/modelMessageReasoningContent.test.ts`
-- `packages/trueforge-core/tests/core/runtime/unknownToolLogging.test.ts`
-- `packages/trueforge-core/tests/orchestration/helpers/helpers.ts`
-- `packages/trueforge-core/tests/orchestration/orchestration.test.ts`
-- `packages/trueforge-core/tests/orchestration/orchestrationApproval.test.ts`
-- `packages/trueforge-core/tests/orchestration/orchestrationMcpAuth.test.ts`
-- `packages/trueforge-core/tests/orchestration/orchestrationUserMessageReset.test.ts`
-- `packages/trueforge-core/tests/orchestration/orchestrationWithTools.test.ts`
-- `packages/trueforge/src/db/postgres/session-store/queries/turns.ts`
-- `packages/trueforge/src/db/postgres/types.ts`
-- `packages/trueforge/src/db/sqlite/session-store/queries/turns.ts`
-- `packages/trueforge/src/db/sqlite/types.ts`
-- `packages/trueforge/tests/db/memoryIngestStoreContractSuite.ts`
-- `packages/trueforge/tests/unit/apis/sessions.test.ts`
-- `packages/trueforge/tests/unit/apis/turnSendOwnership.test.ts`
-- `packages/trueforge/tests/unit/apis/turns.test.ts`
-
-Diff from upstream base `7b47961`: **40 files changed, 287 insertions(+), 11 deletions(-)**.
-
-## Tests and checks
+### Checks
 
 New/updated regression coverage:
 
-- `resets iteration_limit for each resumed phase by default` — passed.
-- `enforces turn_iteration_limit across repeated approval pauses` — passed.
-- `validates the optional turn-wide iteration limit` — passed.
-- `writes paused state and turn iteration count atomically without terminal metrics` — passed in the shared store contract.
+- `validates the optional turn-wide iteration limit` (`agentSpecDefaults.test.ts`) — passed.
+- `resets iteration_limit for each resumed phase by default` (`turnResume.test.ts`) — passed.
+- `enforces turn_iteration_limit across repeated approval pauses` (`turnResume.test.ts`) — passed.
+- `persists turn_iterations across rebuildTurn and starts a new turn at zero` (`turnResume.test.ts`) — passed.
+- `adds each pause once and adds nothing on resume` (`storeContractSuite.ts`) — asserts `pausedTurn.snapshot.metrics.turn_iterations` folds across pauses without changing store inputs/queries.
 
-Validation results:
+Validation results on `fa54a84`:
 
-- `pnpm test` — passed across the full monorepo: **4,767 passed, 1 skipped, 0 failed** (core 849 passed/1 skipped; assistant UI runtime 326; TrueForge UI 2,526; server 1,048; frontend 18).
-- `pnpm typecheck` — passed; `pnpm --filter @truefoundry/trueforge typecheck` — passed.
-- `pnpm lint:ci --no-cache` — passed; `pnpm format:check` — passed.
-- `pnpm test:store:local` — passed: **275 passed, 1 skipped** across the local store suite.
-- `pnpm build` — passed with a 4 GiB Node heap.
-
-The unit/typecheck scripts may create ignored local build or declaration outputs as part of their normal tasks. No generated SDK or OpenAPI source files were changed.
-
-## Separate docs default mismatch
-
-The old `iteration_limit` prose default said **100**, while the config table and `DEFAULT_AGENT_CONFIG_ITERATION_LIMIT` source constant said **512**. The docs now use **512**. This default correction is independent of the new opt-in field.
+- `pnpm format:check` — passed (`All matched files use Prettier code style!`).
+- `pnpm typecheck` — passed across all 5 packages (`trueforge-core`, `assistant-ui-runtime`, `trueforge-ui`, `trueforge`, `frontend`).
+- `pnpm lint:ci --no-cache` — passed.
+- `pnpm test:trueforge-core` — passed: **69 suites passed, 847 passed, 4 skipped**.
+- `pnpm test:assistant-ui-runtime` — passed: **27 files passed, 326 passed**.
+- `pnpm test:trueforge-ui` — Vitest passed: **279 files passed, 2,526 passed**; `pnpm test:package` (`test/packageExports.smoke.mjs`) failed only because the local checkout path (`E:\itc gaurd`) contains a space and upstream's `packageExports.smoke.mjs` calls `execFileSync('pnpm', ['pack', '--pack-destination', tempDir], { shell: true })` unquoted on Windows.
+- `pnpm test:trueforge` — passed: **93 suites passed, 2 skipped; 1,040 passed, 8 skipped**.
+- `pnpm test:frontend` — passed: **6 suites passed, 18 passed**.
+- `pnpm test:store:sqlite` — passed: **15 suites passed, 275 passed, 1 skipped**.
+- `pnpm test:store:local` — failed to start the ephemeral Postgres container (`postgres:17-alpine`) because the Docker Desktop engine (`//./pipe/dockerDesktopLinuxEngine`) could not start in this environment; SQLite store suite passed as above.
