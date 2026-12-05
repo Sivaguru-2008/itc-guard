@@ -9,8 +9,12 @@
   e2e    run scripts/run_case.py --case <case> (forwards any extra flags, e.g. --dry-run, --approve none)
 #>
 param(
-    [Parameter(Position = 0)][ValidateSet("unit", "cases", "lint", "serve", "e2e")][string]$Target = "unit",
+    [Parameter(Position = 0)][ValidateSet("unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer")][string]$Target = "unit",
     [Parameter(Position = 1)][string]$Case = "",
+    [switch]$Live,
+    [string]$Model = "",
+    [int]$Reps = 1,
+    [int]$N = 5,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
 )
 
@@ -87,6 +91,34 @@ switch ($Target) {
         Push-Location $Root
         try {
             & $Py scripts\run_case.py --case $Case @Rest
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
+    }
+    "test" {
+        $argv = @("scripts\run_suite.py", "--reps", "$Reps")
+        if ($Live) { $argv += "--live" }
+        if ($Model) { $argv += @("--model", $Model) }
+        if ($Rest.Count -gt 0) { $argv += $Rest }
+        Push-Location $Root
+        try {
+            & $Py @argv
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
+    }
+    "heldout" {
+        $argv = @("scripts\run_heldout.py", "--count", "$N")
+        if ($Live) { $argv += "--live" }
+        if ($Model) { $argv += @("--model", $Model) }
+        Push-Location $Root
+        try {
+            & $Py @argv
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
+    }
+    "viewer" {
+        Push-Location $Root
+        try {
+            & $Py -m streamlit run viewer\app.py
             exit $LASTEXITCODE
         } finally { Pop-Location }
     }

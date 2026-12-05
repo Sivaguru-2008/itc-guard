@@ -533,7 +533,8 @@ def verify_run(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run one ITC Guard case end-to-end or via --dry-run.")
-    parser.add_argument("--case", required=True, help="case folder name under cases/")
+    parser.add_argument("--case", required=True, help="case folder name under --cases-dir")
+    parser.add_argument("--cases-dir", type=Path, default=CASES_DIR, help="directory containing case folders")
     parser.add_argument("--approve", choices=("all", "none", "first"), default="all")
     parser.add_argument("--answers", choices=("auto", "ask"), default="auto")
     parser.add_argument("--answers-file", default="answers.json", help="answers filename inside cases/<case>/")
@@ -543,7 +544,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     load_dotenv(REPO / ".env")
-    case_dir = CASES_DIR / args.case
+    case_dir = args.cases_dir / args.case
     if not (case_dir / "expected.json").exists():
         print(f"ERROR: case not found: {case_dir}", file=sys.stderr)
         return 2
