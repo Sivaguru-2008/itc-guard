@@ -15,8 +15,9 @@ venv/
 # Node
 node_modules/
 
-# Generated output
+# Generated output & transient run inputs (inputs/samples/ stays tracked)
 outputs/
+inputs/*.csv
 
 # Upstream checkouts read for reference (never vendored)
 refs/

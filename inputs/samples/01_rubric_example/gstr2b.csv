@@ -1,0 +1,6 @@
+gstin,supplier_name,invoice_no,invoice_date,taxable_value,igst,cgst,sgst
+29ZSRXY7973A2ZN,Kesarpur Steel Traders,A-77,2026-11-07,50000.00,0.00,4500.00,4500.00
+27DKQXU1399R7Z2,Ambavali Office Supplies,INV101,2026-11-03,10000.00,0.00,900.00,900.00
+27DJDXA7536I6ZL,Tapovan Packaging Works,TX-0124,2026-11-13,8000.00,0.00,720.00,720.00
+27DKQXU1399R7Z2,Ambavali Office Supplies,INV-102,2026-11-05,20000.00,0.00,1700.00,1700.00
+27DJDXA7536I6ZL,Tapovan Packaging Works,TX-0150,2026-11-20,4000.00,0.00,360.00,360.00

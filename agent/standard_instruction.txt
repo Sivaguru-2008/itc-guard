@@ -1,0 +1,1 @@
+Reconcile purchase_register.csv against gstr2b.csv for this month.
