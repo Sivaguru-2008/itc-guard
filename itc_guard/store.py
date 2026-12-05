@@ -197,7 +197,13 @@ def build_vendor_email_text(
         }.get(it.category)
         if it.category == "VALUE_MISMATCH":
             matching_row = gstr2b_rows[it.gstr2b_ref]
-            difference = max(abs(row.taxable_value - matching_row.taxable_value), abs(row.tax - matching_row.tax))
+            difference = max(
+                abs(row.taxable_value - matching_row.taxable_value),
+                sum(
+                    (abs(getattr(row, field) - getattr(matching_row, field)) for field in ("igst", "cgst", "sgst", "cess")),
+                    ZERO,
+                ),
+            )
             instruction = f"amount differs from our books by INR {difference:.2f}; please verify and amend"
         if instruction is None:
             raise ValueError(f"vendor email does not support category {it.category!r}")
