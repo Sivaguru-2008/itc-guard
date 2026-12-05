@@ -1,4 +1,4 @@
-"""Cell normalisation and parsing (AGENTS.md input card; decisions 2-3; choices E1-E4, E12).
+"""Cell normalisation, parsing and CSV-escaping (AGENTS.md decisions 2-3, 15, 19-20; choices E1-E4, E12).
 
 Every function here is pure and takes the raw cell text exactly as read from the CSV.
 """
@@ -15,8 +15,10 @@ ZERO = Decimal("0.00")
 
 _NOT_ALNUM = re.compile(r"[^A-Z0-9]")
 _NUMBER = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)$")  # plain decimal only: no exponent, NaN, Infinity
+_CURRENCY_PREFIX = re.compile(r"^(?:₹|rs\.?|inr)\s*", re.IGNORECASE)
 _YEAR_FIRST = re.compile(r"^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$")
 _DAY_FIRST = re.compile(r"^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
 
 
 def norm_gstin(raw: str) -> str:
@@ -39,24 +41,63 @@ def within_one_rupee(a: Decimal, b: Decimal) -> bool:
     return abs(a - b) <= ONE_RUPEE
 
 
+def csv_escape_cell(value: object) -> str:
+    """Escape formula-injection prefixes (= + - @) when writing CSV cells (decision 19)."""
+    text = "" if value is None else str(value)
+    if text and text[0] in _CSV_FORMULA_PREFIXES:
+        return "'" + text
+    return text
+
+
 class CellError(ValueError):
     """A cell that cannot be used; the message is a short reason without the cell text (E2)."""
 
 
-def parse_amount(raw: str) -> Decimal | None:
-    """None for a blank cell; otherwise a non-negative Decimal rounded to 2 dp.
+def parse_amount_with_note(raw: str) -> tuple[Decimal | None, bool]:
+    """Return (amount, currency_repaired).
 
-    The rupee sign and commas are stripped first (input card). Raises CellError for text that is not a
-    plain decimal number (NaN, Infinity and exponents included) or for a negative amount (E2, E3).
+    Strips commas and currency prefixes Rs, Rs., INR, ₹, and a '?' immediately before a digit
+    (cp1252 Excel mangling ₹ -> currency_repaired=True) (decision 20).
+    Raises CellError for non-numeric text or negative amounts (decisions 15, E2, E3).
     """
-    text = raw.replace("₹", "").replace(",", "").strip()
+    text = raw.strip()
     if not text:
-        return None
+        return None, False
+
+    repaired = False
+    if text.startswith("?") and len(text) > 1 and text[1].isdigit():
+        text = text[1:]
+        repaired = True
+
+    # Handle optional sign before a currency prefix (e.g. "-₹100", "-Rs. 50")
+    sign = ""
+    if text and text[0] in "+-":
+        sign = text[0]
+        rest = text[1:].lstrip()
+        stripped = _CURRENCY_PREFIX.sub("", rest)
+        if stripped != rest:
+            text = sign + stripped
+        else:
+            text = sign + rest
+    else:
+        text = _CURRENCY_PREFIX.sub("", text)
+
+    text = text.replace("₹", "").replace(",", "").strip()
+    if not text or text in ("+", "-"):
+        if text in ("+", "-"):
+            raise CellError("is not a number")
+        return None, False
     if not _NUMBER.match(text):
         raise CellError("is not a number")
     value = money(Decimal(text))
     if value < 0:
-        raise CellError("is negative")
+        raise CellError("is negative (credit/debit notes out of scope)")
+    return value, repaired
+
+
+def parse_amount(raw: str) -> Decimal | None:
+    """None for a blank cell; otherwise a non-negative Decimal rounded to 2 dp."""
+    value, _ = parse_amount_with_note(raw)
     return value
 
 

@@ -3,7 +3,16 @@ from decimal import Decimal
 
 import pytest
 
-from itc_guard.normalise import CellError, norm_gstin, norm_invoice, parse_amount, parse_date, within_one_rupee
+from itc_guard.normalise import (
+    CellError,
+    csv_escape_cell,
+    norm_gstin,
+    norm_invoice,
+    parse_amount,
+    parse_amount_with_note,
+    parse_date,
+    within_one_rupee,
+)
 
 
 def test_gstin_is_trimmed_and_uppercased():
@@ -32,6 +41,11 @@ def test_invoice_keeps_only_letters_and_digits(raw, norm):
         ("1,23,456.50", Decimal("123456.50")),  # Indian grouping
         ("₹1,23,456.50", Decimal("123456.50")),
         ("₹ 900", Decimal("900.00")),
+        ("Rs. 1,23,456.50", Decimal("123456.50")),
+        ("Rs 900", Decimal("900.00")),
+        ("INR 1200.50", Decimal("1200.50")),
+        ("inr 50", Decimal("50.00")),
+        ("?1,23,456.50", Decimal("123456.50")),
         ("123,456.50", Decimal("123456.50")),
         (" 12.345 ", Decimal("12.35")),  # half-up on read (E3)
         ("0.005", Decimal("0.01")),
@@ -59,8 +73,36 @@ def test_not_a_number(raw):
 
 
 def test_negative_amount_is_rejected():
-    with pytest.raises(CellError, match="is negative"):
+    with pytest.raises(CellError, match="credit/debit notes out of scope"):
         parse_amount("-5.00")
+    with pytest.raises(CellError, match="credit/debit notes out of scope"):
+        parse_amount("-₹100.00")
+
+
+def test_question_mark_before_digit_flags_currency_repaired():
+    val, repaired = parse_amount_with_note("?1,234.50")
+    assert val == Decimal("1234.50") and repaired is True
+    val2, repaired2 = parse_amount_with_note("₹1,234.50")
+    assert val2 == Decimal("1234.50") and repaired2 is False
+    with pytest.raises(CellError, match="is not a number"):
+        parse_amount_with_note("?abc")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("=SUM(A1:A2)", "'=SUM(A1:A2)"),
+        ("+cmd|' /C calc'!A0", "'+cmd|' /C calc'!A0"),
+        ("-1+1", "'-1+1"),
+        ("@SUM(1,2)", "'@SUM(1,2)"),
+        ("Normal text", "Normal text"),
+        ("123.45", "123.45"),
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_csv_escape_cell(raw, expected):
+    assert csv_escape_cell(raw) == expected
 
 
 @pytest.mark.parametrize(

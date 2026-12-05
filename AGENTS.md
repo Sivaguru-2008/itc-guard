@@ -6,9 +6,13 @@ disagree, this file wins until it is changed in its own commit.
 ## Product
 
 ITC Guard is a TrueForge agent that reconciles one GSTIN's **GSTR-2B (B2B section)** against its
-**purchase register** for one month. It reports input tax credit (ITC) that is **claimable**,
-**at risk**, or **needs review**, with every figure traced to `file:row`. Only after human approval
-does it email vendors (mock outbox) and post hold/reversal journal entries (mock ledger).
+**purchase register** for one month. It reports input tax credit (ITC) that is **supported by 2B**
+(`itc_supported_by_2b`), **at risk**, or **needs review**, with every figure traced to `file:row`.
+Only after human approval does it email vendors (mock outbox) and post hold/reversal journal entries
+(mock ledger).
+
+**Report header line:** "Reconciliation assessment against GSTR-2B, not a determination of legal ITC
+eligibility (s.16/17 conditions not checked)."
 
 **User:** an SME accountant or CA article assistant preparing GSTR-3B.
 
@@ -19,11 +23,15 @@ orchestrates, asks, explains and requests actions.
 
 ## Input card
 
-- Two files, `purchase_register.csv` (books) and `gstr2b.csv` (2B), with identical columns:
-  `gstin, supplier_name, invoice_no, invoice_date, taxable_value, igst, cgst, sgst`
-- At most **500 data rows** each.
+- Two files, `purchase_register.csv` (books) and `gstr2b.csv` (2B), with canonical columns:
+  `gstin, supplier_name, invoice_no, invoice_date, taxable_value, igst, cgst, sgst` (plus optional
+  `cess`, default 0) OR GST portal columns (`GSTIN of supplier`, `Trade/Legal name`, `Invoice number`,
+  `Invoice Date`, `Taxable Value (₹)`, `Integrated Tax(₹)`, `Central Tax(₹)`, `State/UT Tax(₹)`,
+  optional `Cess(₹)`), matched case-, space- and `₹`/`Rs`-insensitively.
+- At most **500 data rows** each, and at most **2 MB** per file.
 - Dates: `YYYY-MM-DD` or `DD-MM-YYYY`.
-- Amounts: INR. Commas and the `₹` sign are stripped before parsing.
+- Amounts: INR. Commas and prefixes `Rs`, `Rs.`, `INR`, `₹`, and `?` immediately before a digit
+  (cp1252 Excel mangling `₹`) are stripped before parsing.
 - Normalisation, applied before matching:
   - GSTIN: uppercased and trimmed.
   - invoice_no: uppercased, then every character except `A–Z` and `0–9` removed
@@ -38,28 +46,31 @@ Each invoice gets exactly one category. Rules are checked in this order; the **f
 
 | # | Category | Rule | ITC treatment | Action |
 |---|----------|------|---------------|--------|
-| 1 | `INVALID_ROW` | GSTIN fails format or checksum, a required field is empty, or an amount is not numeric | No ITC; reason listed | None |
+| 1 | `INVALID_ROW` | GSTIN fails format or checksum, a required field is empty, an amount is not numeric or negative, or `taxable_value = 0` | No ITC; reason listed | None |
 | 2 | `DUPLICATE_IN_BOOKS` | Same key repeats in the register | First copy processed normally; each extra copy is at risk | Reversal entry (gated) |
-| 3 | `MATCHED` | Key in 2B; `taxable_value`, `igst`, `cgst`, `sgst` all within ₹1 | Claimable in full | None |
-| 4 | `TAX_HEAD_MISMATCH` | Key found; total tax within ₹1 but the IGST vs CGST+SGST split differs | Not claimable | Vendor email (gated) |
-| 5 | `VALUE_MISMATCH` | Key found; any other difference > ₹1 | Claimable = min(books tax, 2B tax); remainder at risk | Vendor email (gated) |
-| 6 | `PROBABLE_MATCH` | No key match, but same GSTIN, all amounts within ₹1, normalised invoice numbers differ by edit distance ≤ 2, dates within 7 days | Held until the user confirms | Agent must ask; never claims on its own |
+| 3 | `MATCHED` | Key in 2B; `taxable_value`, `igst`, `cgst`, `sgst`, `cess` all within ₹1 | Supported by 2B in full (books tax) | None |
+| 4 | `TAX_HEAD_MISMATCH` | Key found; total tax within ₹1 but the IGST vs CGST+SGST split differs | Not supported by 2B | Vendor email (gated) |
+| 5 | `VALUE_MISMATCH` | Key found; any other difference > ₹1 | Supported by 2B = min(books tax, 2B tax); remainder at risk | Vendor email (gated) |
+| 6 | `PROBABLE_MATCH` | No key match, unique best candidate: same GSTIN, all amounts within ₹1, normalised invoice numbers differ by edit distance ≤ 2, dates within 7 days | Held until the user confirms | Agent must ask; never claims on its own |
+| 6b | `AMBIGUOUS_MATCH` | Two or more candidates tie on the smallest edit distance, from either side | Held until the user chooses one candidate ref (or "none") | Agent must ask; never matched automatically |
 | 7 | `MISSING_IN_2B` | In books, no counterpart in 2B | At risk | Vendor email (gated) |
 | 8 | `MISSING_IN_BOOKS` | In 2B only | Not counted; review | None |
 
 ### Totals
 
-- **ITC per books** — total tax (IGST + CGST + SGST) on books rows.
+- **ITC per books** — total tax (IGST + CGST + SGST + Cess) on books rows.
 - **ITC per 2B** — total tax on 2B rows.
-- **Claimable** = `MATCHED` tax + `min(books tax, 2B tax)` on each `VALUE_MISMATCH`
-  (+ confirmed `PROBABLE_MATCH` items).
-- **At risk** = ITC per books − claimable.
+- **ITC supported by 2B** (`itc_supported_by_2b`) = `MATCHED` tax + `min(books tax, 2B tax)` on each
+  `VALUE_MISMATCH` (+ confirmed `PROBABLE_MATCH` / `AMBIGUOUS_MATCH` items).
+- **At risk** = ITC per books − `itc_supported_by_2b`.
 - All totals are correct to within ₹1. **Every total lists the item ids it sums.**
 
 ### Whole-file stops
 
 No writes, and a clear message saying exactly what is wrong, when:
 
+- a file exceeds **2 MB**,
+- a file is not valid UTF-8 or Windows-1252 or is malformed CSV (never a crash),
 - a required column is missing,
 - a file is empty, or
 - a file has more than 500 data rows.
@@ -155,19 +166,48 @@ Makefile or make.ps1
 7. An `INVALID_ROW` in 2B is excluded from matching, so its books counterpart becomes `MISSING_IN_2B`.
 8. **Items:** one per books row (id `PR-<excel row>`) plus one per unmatched or invalid 2B row
    (id `2B-<excel row>`). Fields: `id, category, books_ref, gstr2b_ref` (null if none)`, gstin,
-   invoice_no` (normalised)`, invoice_no_raw, books_tax, gstr2b_tax, claimable, at_risk, reason,
-   action` (`vendor_email` | `reversal_entry` | `ask_user` | null).
+   invoice_no` (normalised)`, invoice_no_raw, books_tax, gstr2b_tax, itc_supported_by_2b, at_risk,
+   reason, action` (`vendor_email` | `reversal_entry` | `ask_user` | null), plus `candidate_refs`
+   for `PROBABLE_MATCH` / `AMBIGUOUS_MATCH`.
 9. **Totals:** `books_itc` = tax of all valid books rows (duplicates included); `gstr2b_itc` = tax of
-   all valid 2B rows; `claimable` as above; `at_risk = books_itc − claimable`;
-   `held_pending_confirmation` = tax on unconfirmed `PROBABLE_MATCH` (a subset of `at_risk`).
-   Every total carries its `item_ids`.
+   all valid 2B rows; `itc_supported_by_2b` as above; `at_risk = books_itc − itc_supported_by_2b`;
+   `held_pending_confirmation` = tax on unconfirmed `PROBABLE_MATCH` / `AMBIGUOUS_MATCH` (a subset
+   of `at_risk`). Every total carries its `item_ids`.
 10. **Gated tools are idempotent AND capped** (Phase 3). `send_vendor_email` key =
     `sha256(dataset_id|gstin)`: at most one email per vendor per dataset. (Reason: TrueForge resets
     `iteration_limit` on every approval pause, so the server must bound repeats itself.)
 11. **Tool outputs return structured dicts, not JSON strings** (Phase 3): `mcp` 2.3 wraps a `-> str`
     return as `{"result": "<text>"}` and the payload gets double-encoded.
+12. **Rename `claimable` to `itc_supported_by_2b` everywhere** (Phase 2b). Report header line:
+    "Reconciliation assessment against GSTR-2B, not a determination of legal ITC eligibility
+    (s.16/17 conditions not checked)."
+13. **New category `AMBIGUOUS_MATCH`**, checked right after `PROBABLE_MATCH`: two or more candidates
+    tie on the smallest edit distance, from either side. Held like a probable match, action
+    `ask_user`, and the item lists every candidate ref (`candidate_refs`). A unique candidate stays
+    `PROBABLE_MATCH`. Never matched automatically. Confirming it means choosing one candidate ref
+    (or `"none"`); E20 then applies to the chosen pair.
+14. **Normalisation collision in books:** two different raw invoice numbers that normalise to the
+    same key in books = `DUPLICATE_IN_BOOKS`; the reason gives both NORMALISED forms plus row refs
+    (keep E18: never quote raw cells).
+15. **Negative amounts or `taxable_value = 0`** = `INVALID_ROW` ("credit/debit notes out of scope").
+16. **Whole-file stops add:** file > 2 MB (`file_too_large`); malformed CSV (`malformed_csv`, never
+    a crash). Encoding: UTF-8 (BOM ok); if not valid UTF-8, try cp1252 before stopping.
+17. **Column alias map:** canonical names AND GST portal names (`GSTIN of supplier`,
+    `Trade/Legal name`, `Invoice number`, `Invoice Date`, `Taxable Value (₹)`, `Integrated Tax(₹)`,
+    `Central Tax(₹)`, `State/UT Tax(₹)`, `Cess(₹)`), case-, space- and `₹`/`Rs`-insensitive.
+    Optional `cess` column, default 0, counted in tax.
+18. **`gen_case.py` independent GSTIN check digit:** `gen_case.py` has its own GSTIN check-digit
+    implementation (independent of `itc_guard.gstin`). A test cross-checks the two on 1,000 GSTINs
+    plus single-character corruptions.
+19. **CSV-escape helper:** any cell this project writes to output CSVs that starts with `=`, `+`,
+    `-`, or `@` gets a `'` prefix.
+20. **Currency prefix stripping:** amount prefixes `Rs`, `Rs.`, `INR`, `₹`, and a `?` immediately
+    before a digit (cp1252 Excel mangling `₹`) are stripped; when `?` was stripped, add
+    "currency symbol repaired" to the reason.
+21. **Confirmed: E1–E21 as recorded** (Phase 2b). `RUBRIC.md` states E9 in one plain sentence:
+    "A matched invoice counts at its purchase-register (books) tax amount."
 
-### Engineer's choices, pending lead confirmation (Phase 2)
+### Engineer's choices, confirmed (Phase 2b, decision 21)
 
 Cases the spec and decisions 1–11 do not settle. The rubric (`docs/RUBRIC.md`) states each one.
 
@@ -187,15 +227,17 @@ Cases the spec and decisions 1–11 do not settle. The rubric (`docs/RUBRIC.md`)
   over 500 rows. Only the first stop is reported.
 - E8. Duplicates (books and 2B) are counted among valid rows only; an invalid row never makes a
   later row a duplicate.
-- E9. `MATCHED` (and a confirmed `PROBABLE_MATCH`) is claimable at the **books** tax.
+- E9. `MATCHED` (and a confirmed `PROBABLE_MATCH` / `AMBIGUOUS_MATCH`) counts at its **books** tax
+  (`itc_supported_by_2b`).
 - E10. Rule 4 fires when total tax is within ₹1 **and** IGST differs by more than ₹1. Taxable value
   is not looked at for rule 4.
-- E11. Probable matches are assigned working down the register (books row order).
+- E11. Probable matches are assigned working down the register (books row order) when unambiguous;
+  any tie on smallest edit distance from either side is `AMBIGUOUS_MATCH` (decision 13).
 - E12. "Within ₹1" means a difference of at most ₹1.00; "within 7 days" means at most 7 days.
-- E13. `INVALID_ROW` items carry null `books_tax` / `gstr2b_tax` and 0 claimable / at risk.
+- E13. `INVALID_ROW` items carry null `books_tax` / `gstr2b_tax` and 0 `itc_supported_by_2b` / `at_risk`.
 - E14. Totals' `item_ids`: `books_itc` = every non-invalid books item; `gstr2b_itc` = every item that
-  has a valid 2B row; `claimable` / `at_risk` = items whose amount in that column is above 0;
-  `held_pending_confirmation` = unconfirmed `PROBABLE_MATCH` items.
+  has a valid 2B row; `itc_supported_by_2b` / `at_risk` = items whose amount in that column is above 0;
+  `held_pending_confirmation` = unconfirmed `PROBABLE_MATCH` / `AMBIGUOUS_MATCH` items.
 - E15. Row refs use the input file's actual name; ids are always `PR-<row>` / `2B-<row>`.
 - E16. `VALUE_MISMATCH` asks for a vendor email even when the 2B shows more tax than the books.
 - E17. An invoice number with no letters or digits after normalisation (e.g. `//-`) is `INVALID_ROW`.
@@ -206,9 +248,10 @@ Cases the spec and decisions 1–11 do not settle. The rubric (`docs/RUBRIC.md`)
 - E19. Reading: the first non-blank record is the header and Excel row numbers count records, so a
   quoted cell spanning lines is one row. Short rows read missing cells as blank; a repeated header
   name uses its first column.
-- E20. A confirmed `PROBABLE_MATCH` keeps its category, has `claimable` = books tax, `at_risk` 0 and
-  action null, and leaves `held_pending_confirmation`. Confirming an id that is not a
-  `PROBABLE_MATCH` item is an error.
+- E20. A confirmed `PROBABLE_MATCH` or `AMBIGUOUS_MATCH` keeps its category, has
+  `itc_supported_by_2b` = books tax, `at_risk` 0 and action null, and leaves
+  `held_pending_confirmation`. Confirming an id that is not a `PROBABLE_MATCH` or `AMBIGUOUS_MATCH`
+  item is an error.
 - E21. A missing or unreadable file is an error raised to the caller, not one of the three whole-file
   stops (the server will turn it into a message in Phase 3).
 

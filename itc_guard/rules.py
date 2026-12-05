@@ -1,10 +1,11 @@
-"""The 8 categories, applied in the order of decision 4 (AGENTS.md "Categories", decisions 4-8, E8-E16).
+"""The 9 categories, applied in the order of decisions 4, 12-14, 20 (AGENTS.md "Categories", E8-E16).
 
 classify() is pure: parsed rows in, items out (books items by register row, then 2B items by 2B row).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal
 
 # rapidfuzz 3.14.7, rapidfuzz/distance/Levenshtein_py.py: distance(s1, s2, *, weights=(1, 1, 1),
@@ -18,15 +19,28 @@ from itc_guard.validate import ParsedRow
 MAX_EDIT_DISTANCE = 2
 MAX_DATE_GAP_DAYS = 7
 
-_AMOUNT_LABELS = ("taxable value", "IGST", "CGST", "SGST")
+_AMOUNT_LABELS = ("taxable value", "IGST", "CGST", "SGST", "cess")
 ACTIONS = {
     "DUPLICATE_IN_BOOKS": "reversal_entry",
     "TAX_HEAD_MISMATCH": "vendor_email",
     "VALUE_MISMATCH": "vendor_email",
     "PROBABLE_MATCH": "ask_user",
+    "AMBIGUOUS_MATCH": "ask_user",
     "MISSING_IN_2B": "vendor_email",
 }
 _DEFAULT_ACTION = object()
+
+
+def _with_row_notes(reason: str, b: ParsedRow | None, g: ParsedRow | None) -> str:
+    notes: list[str] = []
+    for row in (b, g):
+        if row is not None:
+            for note in row.notes:
+                if note not in notes:
+                    notes.append(note)
+    if not notes:
+        return reason
+    return f"{reason}; {'; '.join(notes)}" if reason else "; ".join(notes)
 
 
 def _item(
@@ -37,9 +51,10 @@ def _item(
     *,
     books_tax: Decimal | None = None,
     gstr2b_tax: Decimal | None = None,
-    claimable: Decimal = ZERO,
+    itc_supported_by_2b: Decimal = ZERO,
     at_risk: Decimal = ZERO,
     action: str | None | object = _DEFAULT_ACTION,
+    candidate_refs: tuple[str, ...] = (),
 ) -> Item:
     """Build an item for a books row b (id PR-<row>) or, when b is None, for a 2B row g (id 2B-<row>)."""
     src = b if b is not None else g
@@ -53,10 +68,11 @@ def _item(
         invoice_no_raw=src.raw["invoice_no"],
         books_tax=books_tax,
         gstr2b_tax=gstr2b_tax,
-        claimable=claimable,
+        itc_supported_by_2b=itc_supported_by_2b,
         at_risk=at_risk,
-        reason=reason,
+        reason=_with_row_notes(reason, b, g),
         action=ACTIONS.get(category) if action is _DEFAULT_ACTION else action,
+        candidate_refs=candidate_refs,
     )
 
 
@@ -85,8 +101,14 @@ def _key_match(b: ParsedRow, g: ParsedRow) -> Item:
         small = _differences(b, g, only_over_one=False)
         reason = "all amounts equal" if not small else "all amounts within Rs 1 (" + ", ".join(small) + ")"
         return _item(
-            "MATCHED", b, g, reason + _date_note(b, g), books_tax=btax, gstr2b_tax=gtax, claimable=btax
-        )  # claimable at books tax (E9)
+            "MATCHED",
+            b,
+            g,
+            reason + _date_note(b, g),
+            books_tax=btax,
+            gstr2b_tax=gtax,
+            itc_supported_by_2b=btax,
+        )  # books tax (E9)
     if within_one_rupee(btax, gtax) and not within_one_rupee(b.igst, g.igst):  # rule 4 (E10)
         reason = (
             f"tax heads differ: books IGST {b.igst:.2f}, CGST+SGST {b.cgst + b.sgst:.2f}; "
@@ -95,7 +117,7 @@ def _key_match(b: ParsedRow, g: ParsedRow) -> Item:
         return _item(
             "TAX_HEAD_MISMATCH", b, g, reason + _date_note(b, g), books_tax=btax, gstr2b_tax=gtax, at_risk=btax
         )
-    claimable = min(btax, gtax)
+    supported = min(btax, gtax)
     reason = "; ".join(_differences(b, g, only_over_one=True))
     return _item(
         "VALUE_MISMATCH",
@@ -104,8 +126,8 @@ def _key_match(b: ParsedRow, g: ParsedRow) -> Item:
         reason + _date_note(b, g),
         books_tax=btax,
         gstr2b_tax=gtax,
-        claimable=claimable,
-        at_risk=btax - claimable,
+        itc_supported_by_2b=supported,
+        at_risk=btax - supported,
     )
 
 
@@ -116,11 +138,21 @@ def _probable_candidate(b: ParsedRow, g: ParsedRow) -> int | None:
     if not all(within_one_rupee(x, y) for x, y in zip(b.amounts, g.amounts, strict=True)):
         return None
     distance = Levenshtein.distance(b.invoice_no, g.invoice_no, score_cutoff=MAX_EDIT_DISTANCE)
-    return distance if distance <= MAX_EDIT_DISTANCE else None
+    return distance if 1 <= distance <= MAX_EDIT_DISTANCE else None
 
 
-def classify(books: list[ParsedRow], gstr2b: list[ParsedRow], confirmed: frozenset[str] = frozenset()) -> list[Item]:
-    """Run the 8 rules. `confirmed` holds ids of PROBABLE_MATCH items the user has confirmed."""
+def classify(
+    books: list[ParsedRow],
+    gstr2b: list[ParsedRow],
+    confirmations: Mapping[str, str] | None = None,
+) -> list[Item]:
+    """Run all rules.
+
+    `confirmations` maps item_id -> chosen gstr2b_ref (or "none") for PROBABLE_MATCH / AMBIGUOUS_MATCH.
+    Raises ValueError if a confirmation targets an unknown/ineligible item, chooses an invalid
+    candidate ref, or assigns the same 2B row to two books items.
+    """
+    conf = dict(confirmations) if confirmations else {}
     books_items: dict[int, Item] = {}  # books row -> item
     g_items: dict[int, Item] = {}  # 2B row -> item (only unmatched or invalid 2B rows get one)
 
@@ -135,14 +167,21 @@ def classify(books: list[ParsedRow], gstr2b: list[ParsedRow], confirmed: frozens
         else:
             g_first[g.key] = g
 
-    # (b) duplicates in books: the first valid copy goes on; each extra copy is at risk (rule 2).
+    # (b) duplicates in books: the first valid copy goes on; each extra copy is at risk (rule 2, decision 14).
     b_first: dict[tuple[str, str], ParsedRow] = {}
     live_books: list[ParsedRow] = []
     for b in books:
         if not b.valid:
             books_items[b.row] = _item("INVALID_ROW", b, None, "; ".join(b.problems))  # null taxes (E13)
         elif b.key in b_first:
-            reason = f"repeats {b_first[b.key].ref}"
+            first = b_first[b.key]
+            if b.raw["invoice_no"] != first.raw["invoice_no"]:
+                reason = (
+                    f"repeats {first.ref} (normalised {first.ref} -> {first.invoice_no}, "
+                    f"{b.ref} -> {b.invoice_no}; different raw invoice numbers normalise to same key)"
+                )
+            else:
+                reason = f"repeats {first.ref} ({b.invoice_no})"
             books_items[b.row] = _item("DUPLICATE_IN_BOOKS", b, None, reason, books_tax=b.tax, at_risk=b.tax)
         else:
             b_first[b.key] = b
@@ -159,50 +198,181 @@ def classify(books: list[ParsedRow], gstr2b: list[ParsedRow], confirmed: frozens
             used_g.add(g.row)
             books_items[b.row] = _key_match(b, g)
 
-    # (d) probable matches among rows still unmatched on both sides, working down the register (E11).
-    #     Pick the smallest edit distance, then the earliest 2B row.
+    # (d) probable & ambiguous matches among rows still unmatched on both sides (rules 6 & 6b, decision 13).
+    open_g_list = sorted((g for g in g_first.values() if g.row not in used_g), key=lambda g: g.row)
     open_g_by_gstin: dict[str, list[ParsedRow]] = {}
-    for g in g_first.values():
-        if g.row not in used_g:
-            open_g_by_gstin.setdefault(g.gstin, []).append(g)
+    for g in open_g_list:
+        open_g_by_gstin.setdefault(g.gstin, []).append(g)
+
+    # Build candidate graph: (b.row, g.row) -> edit distance
+    edges: dict[tuple[int, int], int] = {}
+    b_by_row = {b.row: b for b in unmatched_books}
+    g_by_row = {g.row: g for g in open_g_list}
     for b in unmatched_books:
-        best: tuple[int, int, ParsedRow] | None = None
         for g in open_g_by_gstin.get(b.gstin, []):
-            if g.row in used_g:
+            d = _probable_candidate(b, g)
+            if d is not None:
+                edges[(b.row, g.row)] = d
+
+    # Pass 1: mutually-unique smallest-edit-distance pairs -> PROBABLE_MATCH (rule 6).
+    probable_pairs: dict[int, tuple[ParsedRow, int]] = {}  # b.row -> (g, distance)
+    remaining_b = {b.row for b in unmatched_books}
+    remaining_g = {g.row for g in open_g_list}
+
+    while True:
+        best_for_b: dict[int, tuple[int, list[int]]] = {}
+        best_for_g: dict[int, tuple[int, list[int]]] = {}
+        for (br, gr), d in edges.items():
+            if br not in remaining_b or gr not in remaining_g:
                 continue
-            distance = _probable_candidate(b, g)
-            if distance is not None and (best is None or (distance, g.row) < best[:2]):
-                best = (distance, g.row, g)
-        if best is None:
+            cur_b = best_for_b.get(br)
+            if cur_b is None or d < cur_b[0]:
+                best_for_b[br] = (d, [gr])
+            elif d == cur_b[0]:
+                cur_b[1].append(gr)
+            cur_g = best_for_g.get(gr)
+            if cur_g is None or d < cur_g[0]:
+                best_for_g[gr] = (d, [br])
+            elif d == cur_g[0]:
+                cur_g[1].append(br)
+
+        found_any = False
+        for br in sorted(best_for_b):
+            d, gs = best_for_b[br]
+            if len(gs) == 1:
+                gr = gs[0]
+                gd, bs = best_for_g[gr]
+                if gd == d and len(bs) == 1 and bs[0] == br:
+                    probable_pairs[br] = (g_by_row[gr], d)
+                    remaining_b.remove(br)
+                    remaining_g.remove(gr)
+                    found_any = True
+        if not found_any:
+            break
+
+    # Pass 2: remaining books rows with >= 1 candidate in remaining_g are ties from either side -> AMBIGUOUS_MATCH.
+    ambiguous_cands: dict[int, tuple[int, list[ParsedRow]]] = {}  # b.row -> (min_dist, [g, ...])
+    for br in sorted(remaining_b):
+        cands = [(d, gr) for (b_r, gr), d in edges.items() if b_r == br and gr in remaining_g]
+        if not cands:
             continue
-        distance, _, g = best
-        used_g.add(g.row)
+        min_d = min(d for d, _ in cands)
+        tied_gs = sorted((g_by_row[gr] for d, gr in cands if d == min_d), key=lambda g: g.row)
+        ambiguous_cands[br] = (min_d, tied_gs)
+
+    # Validate confirmations: every key must be a PROBABLE_MATCH or AMBIGUOUS_MATCH item.
+    eligible_ids = {f"PR-{br}" for br in probable_pairs} | {f"PR-{br}" for br in ambiguous_cands}
+    bad_ids = sorted(set(conf) - eligible_ids)
+    if bad_ids:
+        raise ValueError(f"not PROBABLE_MATCH or AMBIGUOUS_MATCH items, cannot confirm: {', '.join(bad_ids)}")
+
+    # Materialise PROBABLE_MATCH items (applying confirmations if given).
+    for br in sorted(probable_pairs):
+        b = b_by_row[br]
+        g, distance = probable_pairs[br]
+        item_id = f"PR-{br}"
         days = _days_apart(b, g)
-        reason = (
+        base_reason = (
             f"{b.invoice_no} vs {g.invoice_no}, edit distance {distance}, "
             f"{days} day{'s' if days != 1 else ''} apart; same GSTIN and amounts within Rs 1"
         )
-        item_id = f"PR-{b.row}"
-        if item_id in confirmed:
-            books_items[b.row] = _item(
+        choice = conf.get(item_id)
+        if choice is None:
+            used_g.add(g.row)
+            books_items[br] = _item(
                 "PROBABLE_MATCH",
                 b,
                 g,
-                reason + "; confirmed by user",
-                books_tax=b.tax,
-                gstr2b_tax=g.tax,
-                claimable=b.tax,
-                action=None,
-            )  # confirmed: claimable at books tax (E9), nothing left to ask
-        else:
-            books_items[b.row] = _item(
-                "PROBABLE_MATCH",
-                b,
-                g,
-                reason + "; held until the user confirms",
+                base_reason + "; held until the user confirms",
                 books_tax=b.tax,
                 gstr2b_tax=g.tax,
                 at_risk=b.tax,
+                candidate_refs=(g.ref,),
+            )
+        elif choice.lower() == "none":
+            # User rejected the match; g stays unused (becomes MISSING_IN_BOOKS).
+            books_items[br] = _item(
+                "PROBABLE_MATCH",
+                b,
+                None,
+                base_reason + "; rejected by user (no 2B match)",
+                books_tax=b.tax,
+                gstr2b_tax=None,
+                at_risk=b.tax,
+                action=None,
+                candidate_refs=(g.ref,),
+            )
+        elif choice == g.ref or choice.lower() == "confirm":
+            used_g.add(g.row)
+            books_items[br] = _item(
+                "PROBABLE_MATCH",
+                b,
+                g,
+                base_reason + "; confirmed by user",
+                books_tax=b.tax,
+                gstr2b_tax=g.tax,
+                itc_supported_by_2b=b.tax,
+                action=None,
+                candidate_refs=(g.ref,),
+            )
+        else:
+            raise ValueError(f"invalid confirmation choice {choice!r} for {item_id}; expected {g.ref!r} or 'none'")
+
+    # Materialise AMBIGUOUS_MATCH items (applying confirmations if given).
+    claimed_ambiguous_g: set[int] = set()
+    for br in sorted(ambiguous_cands):
+        b = b_by_row[br]
+        min_d, tied_gs = ambiguous_cands[br]
+        item_id = f"PR-{br}"
+        cand_refs = tuple(g.ref for g in tied_gs)
+        cand_by_ref = {g.ref: g for g in tied_gs}
+        base_reason = (
+            f"ambiguous match for {b.invoice_no} (tied at edit distance {min_d}): candidates {', '.join(cand_refs)}"
+        )
+        choice = conf.get(item_id)
+        if choice is None:
+            books_items[br] = _item(
+                "AMBIGUOUS_MATCH",
+                b,
+                None,
+                base_reason + "; held until the user chooses",
+                books_tax=b.tax,
+                gstr2b_tax=None,
+                at_risk=b.tax,
+                candidate_refs=cand_refs,
+            )
+        elif choice.lower() == "none":
+            books_items[br] = _item(
+                "AMBIGUOUS_MATCH",
+                b,
+                None,
+                base_reason + "; rejected by user (no 2B match)",
+                books_tax=b.tax,
+                gstr2b_tax=None,
+                at_risk=b.tax,
+                action=None,
+                candidate_refs=cand_refs,
+            )
+        elif choice in cand_by_ref:
+            chosen_g = cand_by_ref[choice]
+            if chosen_g.row in claimed_ambiguous_g or chosen_g.row in used_g:
+                raise ValueError(f"2B row {chosen_g.ref} already matched to another item")
+            claimed_ambiguous_g.add(chosen_g.row)
+            used_g.add(chosen_g.row)
+            books_items[br] = _item(
+                "AMBIGUOUS_MATCH",
+                b,
+                chosen_g,
+                base_reason + f"; confirmed by user as {chosen_g.ref}",
+                books_tax=b.tax,
+                gstr2b_tax=chosen_g.tax,
+                itc_supported_by_2b=b.tax,
+                action=None,
+                candidate_refs=cand_refs,
+            )
+        else:
+            raise ValueError(
+                f"invalid confirmation choice {choice!r} for {item_id}; expected one of {list(cand_refs)} or 'none'"
             )
 
     # (e) books rows still open: MISSING_IN_2B (rule 7). Note an invalid 2B row with the same key.
@@ -226,9 +396,3 @@ def classify(books: list[ParsedRow], gstr2b: list[ParsedRow], confirmed: frozens
         g_items[g.row] = _item("MISSING_IN_BOOKS", None, g, reason, gstr2b_tax=g.tax)
 
     return [books_items[r] for r in sorted(books_items)] + [g_items[r] for r in sorted(g_items)]
-
-
-def unknown_confirmations(items: list[Item], confirmed: frozenset[str]) -> list[str]:
-    """Ids in `confirmed` that are not PROBABLE_MATCH items: these cannot be confirmed."""
-    probable = {it.id for it in items if it.category == "PROBABLE_MATCH"}
-    return sorted(confirmed - probable)

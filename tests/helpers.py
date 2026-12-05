@@ -12,7 +12,7 @@ REPO = Path(__file__).resolve().parent.parent
 CASES = REPO / "cases"
 
 EXACT_ITEM_FIELDS = ("category", "books_ref", "gstr2b_ref", "gstin", "invoice_no", "invoice_no_raw", "action")
-MONEY_ITEM_FIELDS = ("books_tax", "gstr2b_tax", "claimable", "at_risk")
+MONEY_ITEM_FIELDS = ("books_tax", "gstr2b_tax", "itc_supported_by_2b", "at_risk")
 TOLERANCE = Decimal("1.00")
 
 
@@ -65,6 +65,10 @@ def compare_reports(expected: dict, actual: dict) -> list[str]:
         for f in MONEY_ITEM_FIELDS:
             if _money_differs(e[f], a[f]):
                 diffs.append(f"{item_id}.{f}: expected {e[f]}, engine {a[f]}")
+        if e.get("candidate_refs", []) != a.get("candidate_refs", []):
+            diffs.append(
+                f"{item_id}.candidate_refs: expected {e.get('candidate_refs')}, engine {a.get('candidate_refs')}"
+            )
 
     for name, e in expected["totals"].items():
         a = actual["totals"][name]
@@ -77,9 +81,9 @@ def compare_reports(expected: dict, actual: dict) -> list[str]:
     return diffs
 
 
-def write_pair(folder: Path, register_csv: str, gstr2b_csv: str) -> tuple[Path, Path]:
+def write_pair(folder: Path, register_csv: str | bytes, gstr2b_csv: str | bytes) -> tuple[Path, Path]:
     folder.mkdir(parents=True, exist_ok=True)
     reg, g2b = folder / "purchase_register.csv", folder / "gstr2b.csv"
-    reg.write_bytes(register_csv.encode("utf-8"))
-    g2b.write_bytes(gstr2b_csv.encode("utf-8"))
+    reg.write_bytes(register_csv if isinstance(register_csv, bytes) else register_csv.encode("utf-8"))
+    g2b.write_bytes(gstr2b_csv if isinstance(gstr2b_csv, bytes) else gstr2b_csv.encode("utf-8"))
     return reg, g2b

@@ -15,7 +15,7 @@ def test_500_by_500_rows_under_one_second(tmp_path):
     faults |= {"inject": 2, "formats": 120}
     register_csv, gstr2b_csv, _ = gen.build_case(500, 113, faults)
     reg, g2b = write_pair(tmp_path, register_csv, gstr2b_csv)
-    assert register_csv.count("\n") - 1 == 500 and gstr2b_csv.count("\n") - 1 >= 495
+    assert register_csv.count(b"\n") - 1 == 500 and gstr2b_csv.count(b"\n") - 1 >= 495
 
     timings = []
     for _ in range(3):

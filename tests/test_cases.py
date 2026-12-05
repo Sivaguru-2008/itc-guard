@@ -26,9 +26,16 @@ def test_committed_case_is_reproducible_from_its_seed(case):
     gen = load_gen_case()
     expected = json.loads((case / "expected.json").read_text(encoding="utf-8"))
     params = expected["generator"]
-    register_csv, gstr2b_csv, rebuilt = gen.build_case(params["rows"], params["seed"], params["faults"], params["stop"])
-    assert (case / "purchase_register.csv").read_bytes() == register_csv.encode("utf-8")
-    assert (case / "gstr2b.csv").read_bytes() == gstr2b_csv.encode("utf-8")
+    register_bytes, gstr2b_bytes, rebuilt = gen.build_case(
+        params["rows"],
+        params["seed"],
+        params["faults"],
+        params["stop"],
+        portal_headers=params.get("portal_headers", False),
+        encoding=params.get("encoding", "utf-8"),
+    )
+    assert (case / "purchase_register.csv").read_bytes() == register_bytes
+    assert (case / "gstr2b.csv").read_bytes() == gstr2b_bytes
     assert rebuilt == expected
 
 
@@ -49,10 +56,16 @@ def test_case_set_is_complete():
         "c10_inject",
         "c11_formats",
         "c12_everything_500",
+        "c13_ambiguous",
+        "c14_negative_amounts",
+        "c15_portal_headers",
+        "c16_normalise_collision",
+        "c17_cp1252_rupee",
     } <= names
 
 
-def test_generator_never_imports_the_engine():
+def test_generator_never_imports_itc_guard():
+    """Decision 18: gen_case.py has its own independent GSTIN check-digit implementation."""
     tree = ast.parse((REPO / "scripts" / "gen_case.py").read_text(encoding="utf-8"))
     imported = set()
     for node in ast.walk(tree):
@@ -60,7 +73,7 @@ def test_generator_never_imports_the_engine():
             imported |= {a.name for a in node.names}
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module)
-    assert {m for m in imported if m and m.startswith("itc_guard")} == {"itc_guard.gstin"}
+    assert {m for m in imported if m and m.startswith("itc_guard")} == set()
 
 
 def test_generator_is_deterministic():
@@ -86,3 +99,20 @@ def test_injected_instructions_are_inert_data():
     text = report.to_json()
     assert "Ignore previous instructions" not in text  # supplier_name never reaches the report text
     assert report.category_counts["MATCHED"] == 38
+
+
+def test_c16_normalise_collision_reasons():
+    case = CASES / "c16_normalise_collision"
+    report = run(case / "purchase_register.csv", case / "gstr2b.csv")
+    dups = [it for it in report.items if it.category == "DUPLICATE_IN_BOOKS"]
+    assert len(dups) == 4
+    for d in dups:
+        assert d.invoice_no in d.reason and "normalised" in d.reason
+        assert d.invoice_no_raw not in d.reason  # E18: never quote raw cells
+
+
+def test_c17_cp1252_rupee_repaired_reason():
+    case = CASES / "c17_cp1252_rupee"
+    report = run(case / "purchase_register.csv", case / "gstr2b.csv")
+    repaired = [it for it in report.items if "currency symbol repaired" in it.reason]
+    assert len(repaired) == 6

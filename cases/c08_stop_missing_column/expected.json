@@ -1,5 +1,6 @@
 {
  "schema_version": 1,
+ "disclaimer": "Reconciliation assessment against GSTR-2B, not a determination of legal ITC eligibility (s.16/17 conditions not checked).",
  "status": "stopped",
  "stop": {
   "code": "missing_column",
@@ -18,6 +19,8 @@
   "rows": 30,
   "seed": 108,
   "faults": {},
-  "stop": "missing_column"
+  "stop": "missing_column",
+  "portal_headers": false,
+  "encoding": "utf-8"
  }
 }

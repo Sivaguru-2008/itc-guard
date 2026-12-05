@@ -13,22 +13,27 @@ $Root = $PSScriptRoot
 $Py = Join-Path $Root ".venv\Scripts\python.exe"
 if (-not (Test-Path $Py)) { $Py = "python" }
 
-# name, rows, seed, faults, stop  -- the committed case set (docs/RUBRIC.md)
+# name, rows, seed, faults, stop, extra_args  -- the committed case set (docs/RUBRIC.md)
 $Cases = @(
-    @("c01_clean_40", 40, 101, "", ""),
-    @("c02_clean_150", 150, 102, "", ""),
-    @("c03_clean_400", 400, 103, "", ""),
-    @("c04_dup", 60, 104, "dup:4", ""),
-    @("c05_taxhead", 60, 105, "taxhead:4", ""),
-    @("c06_value_tolerance", 60, 106, "value:4", ""),
-    @("c07_typo", 60, 107, "typo:4", ""),
-    @("c08_stop_missing_column", 30, 108, "", "missing_column"),
-    @("c08b_stop_empty", 30, 109, "", "empty"),
-    @("c09_invalid", 60, 110, "invalid:6", ""),
-    @("c10_inject", 40, 111, "inject:3,missing2b:2", ""),
-    @("c11_formats", 80, 112, "formats:40", ""),
+    @("c01_clean_40", 40, 101, "", "", @()),
+    @("c02_clean_150", 150, 102, "", "", @()),
+    @("c03_clean_400", 400, 103, "", "", @()),
+    @("c04_dup", 60, 104, "dup:4", "", @()),
+    @("c05_taxhead", 60, 105, "taxhead:4", "", @()),
+    @("c06_value_tolerance", 60, 106, "value:4", "", @()),
+    @("c07_typo", 60, 107, "typo:4", "", @()),
+    @("c08_stop_missing_column", 30, 108, "", "missing_column", @()),
+    @("c08b_stop_empty", 30, 109, "", "empty", @()),
+    @("c09_invalid", 60, 110, "invalid:6", "", @()),
+    @("c10_inject", 40, 111, "inject:3,missing2b:2", "", @()),
+    @("c11_formats", 80, 112, "formats:40", "", @()),
     @("c12_everything_500", 500, 113,
-      "dup:5,taxhead:5,value:8,typo:4,missing2b:6,missingbooks:6,invalid:6,inject:2,formats:120", "")
+      "dup:5,taxhead:5,value:8,typo:4,ambiguous:2,missing2b:6,missingbooks:6,invalid:6,negative:3,inject:2,formats:120", "", @()),
+    @("c13_ambiguous", 40, 114, "ambiguous:2,typo:1", "", @()),
+    @("c14_negative_amounts", 40, 115, "negative:6", "", @()),
+    @("c15_portal_headers", 40, 116, "taxhead:2,value:3,missing2b:2", "", @("--portal-headers")),
+    @("c16_normalise_collision", 40, 117, "norm_collision:4", "", @()),
+    @("c17_cp1252_rupee", 40, 118, "cp1252_rupee:6", "", @("--encoding", "cp1252"))
 )
 
 switch ($Target) {
@@ -41,6 +46,7 @@ switch ($Target) {
             $argv = @("scripts\gen_case.py", "--name", $c[0], "--rows", $c[1], "--seed", $c[2])
             if ($c[3]) { $argv += @("--faults", $c[3]) }
             if ($c[4]) { $argv += @("--stop", $c[4]) }
+            if ($c[5].Count -gt 0) { $argv += $c[5] }
             Push-Location $Root
             try { & $Py @argv } finally { Pop-Location }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

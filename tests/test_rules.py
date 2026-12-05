@@ -45,7 +45,13 @@ def test_bad_check_digit_is_invalid_and_its_2b_row_is_missing_in_books(tmp_path)
     r = recon(tmp_path, [row(gstin=bad)], [row()])
     pr = item(r, "PR-2")
     assert pr.category == "INVALID_ROW" and "check digit" in pr.reason
-    assert (pr.books_tax, pr.gstr2b_tax, pr.claimable, pr.at_risk, pr.action) == (None, None, 0, 0, None)  # E13
+    assert (pr.books_tax, pr.gstr2b_tax, pr.itc_supported_by_2b, pr.at_risk, pr.action) == (
+        None,
+        None,
+        0,
+        0,
+        None,
+    )  # E13
     g = item(r, "2B-2")
     assert g.category == "MISSING_IN_BOOKS" and "purchase_register.csv:2" not in g.reason  # different key
     assert r.totals.books_itc.item_ids == ()
@@ -67,7 +73,8 @@ def test_bad_check_digit_is_invalid_and_its_2b_row_is_missing_in_books(tmp_path)
         ({"tv": "1e3"}, "taxable_value is not a number"),
         ({"igst": "NaN"}, "igst is not a number"),
         ({"cgst": "Infinity"}, "cgst is not a number"),
-        ({"sgst": "-90"}, "sgst is negative"),  # E2
+        ({"sgst": "-90"}, "credit/debit notes out of scope"),  # decision 15, E2
+        ({"tv": "0"}, "taxable_value is zero (credit/debit notes out of scope)"),  # decision 15
     ],
 )
 def test_invalid_row_reasons(tmp_path, override, fragment):
@@ -110,8 +117,15 @@ def test_duplicate_in_books_first_copy_processed_extra_copy_at_risk(tmp_path):
     r = recon(tmp_path, [row(inv="INV/24-001"), row(inv="inv 24001"), row(inv="Inv.24001")], [row(inv="INV24001")])
     assert cats(r) == {"PR-2": "MATCHED", "PR-3": "DUPLICATE_IN_BOOKS", "PR-4": "DUPLICATE_IN_BOOKS"}
     dup = item(r, "PR-3")
-    assert (dup.at_risk, dup.claimable, dup.action, dup.gstr2b_ref) == (D("180.00"), 0, "reversal_entry", None)
-    assert dup.reason == "repeats purchase_register.csv:2"
+    assert (dup.at_risk, dup.itc_supported_by_2b, dup.action, dup.gstr2b_ref) == (
+        D("180.00"),
+        0,
+        "reversal_entry",
+        None,
+    )
+    assert "repeats purchase_register.csv:2" in dup.reason
+    assert "INV24001" in dup.reason and "purchase_register.csv:3" in dup.reason
+    assert "inv 24001" not in dup.reason  # E18: never quote raw cells
     assert r.totals.books_itc.amount == D("540.00")  # duplicates are in books ITC (decision 9)
     assert r.totals.at_risk.item_ids == ("PR-3", "PR-4")
 
@@ -140,7 +154,7 @@ def test_duplicate_in_2b_later_copy_is_invalid(tmp_path):
 def test_matched_exact(tmp_path):
     r = recon(tmp_path, [row()], [row(inv="inv1")])
     pr = item(r, "PR-2")
-    assert (pr.category, pr.claimable, pr.at_risk, pr.action) == ("MATCHED", D("180.00"), 0, None)
+    assert (pr.category, pr.itc_supported_by_2b, pr.at_risk, pr.action) == ("MATCHED", D("180.00"), 0, None)
     assert pr.reason == "all amounts equal"
 
 
@@ -148,7 +162,7 @@ def test_differences_of_exactly_one_rupee_still_match_at_books_tax(tmp_path):
     r = recon(tmp_path, [row()], [row(tv="1001.00", igst="1.00", cgst="89.00", sgst="91.00")])  # E12
     pr = item(r, "PR-2")
     assert pr.category == "MATCHED"
-    assert pr.gstr2b_tax == D("181.00") and pr.claimable == D("180.00")  # E9: books tax
+    assert pr.gstr2b_tax == D("181.00") and pr.itc_supported_by_2b == D("180.00")  # E9: books tax
 
 
 def test_key_match_with_date_gap_is_decided_by_amounts(tmp_path):
@@ -160,7 +174,12 @@ def test_key_match_with_date_gap_is_decided_by_amounts(tmp_path):
 def test_tax_head_mismatch(tmp_path):
     r = recon(tmp_path, [row(gstin=V2, igst="180.00", cgst="0", sgst="0")], [row(gstin=V2)])
     pr = item(r, "PR-2")
-    assert (pr.category, pr.claimable, pr.at_risk, pr.action) == ("TAX_HEAD_MISMATCH", 0, D("180.00"), "vendor_email")
+    assert (pr.category, pr.itc_supported_by_2b, pr.at_risk, pr.action) == (
+        "TAX_HEAD_MISMATCH",
+        0,
+        D("180.00"),
+        "vendor_email",
+    )
 
 
 def test_tax_head_mismatch_with_small_total_difference(tmp_path):
@@ -172,38 +191,49 @@ def test_cgst_sgst_split_difference_is_a_value_mismatch(tmp_path):
     r = recon(tmp_path, [row(cgst="100.00", sgst="80.00")], [row()])  # E10: IGST equal, so not rule 4
     pr = item(r, "PR-2")
     assert pr.category == "VALUE_MISMATCH"
-    assert (pr.claimable, pr.at_risk) == (D("180.00"), 0)
+    assert (pr.itc_supported_by_2b, pr.at_risk) == (D("180.00"), 0)
 
 
 def test_value_mismatch_claims_the_lower_tax(tmp_path):
     r = recon(tmp_path, [row()], [row(cgst="88.99")])
     pr = item(r, "PR-2")
     assert pr.category == "VALUE_MISMATCH"
-    assert (pr.claimable, pr.at_risk, pr.action) == (D("178.99"), D("1.01"), "vendor_email")
+    assert (pr.itc_supported_by_2b, pr.at_risk, pr.action) == (D("178.99"), D("1.01"), "vendor_email")
 
 
 def test_value_mismatch_with_more_tax_in_2b_still_emails(tmp_path):
     r = recon(tmp_path, [row()], [row(cgst="190.00", sgst="190.00")])  # E16
     pr = item(r, "PR-2")
-    assert (pr.category, pr.claimable, pr.at_risk, pr.action) == ("VALUE_MISMATCH", D("180.00"), 0, "vendor_email")
+    assert (pr.category, pr.itc_supported_by_2b, pr.at_risk, pr.action) == (
+        "VALUE_MISMATCH",
+        D("180.00"),
+        0,
+        "vendor_email",
+    )
     assert r.totals.at_risk.item_ids == ()
 
 
 def test_taxable_value_only_difference(tmp_path):
     r = recon(tmp_path, [row()], [row(tv="1500.00")])
     pr = item(r, "PR-2")
-    assert pr.category == "VALUE_MISMATCH" and pr.claimable == D("180.00")
+    assert pr.category == "VALUE_MISMATCH" and pr.itc_supported_by_2b == D("180.00")
     assert "taxable value 500.00 higher in 2B" in pr.reason
 
 
-# ---------------------------------------------------------------- rule 6: PROBABLE_MATCH
+# ---------------------------------------------------------------- rules 6 & 6b: PROBABLE_MATCH & AMBIGUOUS_MATCH
 
 
 def test_probable_match_is_held_and_its_2b_row_has_no_item(tmp_path):
     r = recon(tmp_path, [row(inv="TX-0142", dt="2026-11-05")], [row(inv="TX-0124", dt="2026-11-12")])
     pr = item(r, "PR-2")
     assert cats(r) == {"PR-2": "PROBABLE_MATCH"}
-    assert (pr.claimable, pr.at_risk, pr.action, pr.gstr2b_ref) == (0, D("180.00"), "ask_user", "gstr2b.csv:2")
+    assert (pr.itc_supported_by_2b, pr.at_risk, pr.action, pr.gstr2b_ref) == (
+        0,
+        D("180.00"),
+        "ask_user",
+        "gstr2b.csv:2",
+    )
+    assert pr.candidate_refs == ("gstr2b.csv:2",)
     assert "edit distance 2" in pr.reason and "7 days apart" in pr.reason
     assert r.totals.held_pending_confirmation.item_ids == ("PR-2",)
     assert r.totals.gstr2b_itc.item_ids == ("PR-2",)
@@ -229,16 +259,63 @@ def test_probable_match_tolerates_one_rupee(tmp_path):
     assert item(r, "PR-2").category == "PROBABLE_MATCH"
 
 
-def test_probable_picks_smallest_distance_then_earliest_2b_row(tmp_path):
+def test_probable_picks_strictly_smallest_distance_and_tie_is_ambiguous(tmp_path):
+    # Distance 1 strictly beats distance 2 -> PROBABLE_MATCH
     r = recon(tmp_path, [row(inv="AB-1234")], [row(inv="AB-1243"), row(inv="AB-1235")])
-    assert item(r, "PR-2").gstr2b_ref == "gstr2b.csv:3"  # distance 1 beats distance 2
+    assert item(r, "PR-2").category == "PROBABLE_MATCH"
+    assert item(r, "PR-2").gstr2b_ref == "gstr2b.csv:3"
+    # Tie on smallest distance (1 books -> 2 2B) -> AMBIGUOUS_MATCH (decision 13)
     r = recon(tmp_path, [row(inv="AB-1234")], [row(inv="AB-1236"), row(inv="AB-1235")])
-    assert item(r, "PR-2").gstr2b_ref == "gstr2b.csv:2"  # tie: earliest 2B row
+    pr = item(r, "PR-2")
+    assert pr.category == "AMBIGUOUS_MATCH"
+    assert pr.gstr2b_ref is None and pr.action == "ask_user"
+    assert pr.candidate_refs == ("gstr2b.csv:2", "gstr2b.csv:3")
+    assert cats(r) == {"PR-2": "AMBIGUOUS_MATCH", "2B-2": "MISSING_IN_BOOKS", "2B-3": "MISSING_IN_BOOKS"}
+    assert r.totals.held_pending_confirmation.item_ids == ("PR-2",)
 
 
-def test_probable_assignment_works_down_the_register(tmp_path):
-    r = recon(tmp_path, [row(inv="AB-1234"), row(inv="AB-1236")], [row(inv="AB-1235")])  # E11
-    assert cats(r) == {"PR-2": "PROBABLE_MATCH", "PR-3": "MISSING_IN_2B"}
+def test_tie_from_2b_side_is_ambiguous_for_both_books_rows(tmp_path):
+    # 2 books rows tied at distance 1 to 1 2B row -> both AMBIGUOUS_MATCH (decision 13)
+    r = recon(tmp_path, [row(inv="AB-1234"), row(inv="AB-1236")], [row(inv="AB-1235")])
+    assert cats(r) == {"PR-2": "AMBIGUOUS_MATCH", "PR-3": "AMBIGUOUS_MATCH", "2B-2": "MISSING_IN_BOOKS"}
+    assert item(r, "PR-2").candidate_refs == ("gstr2b.csv:2",)
+    assert item(r, "PR-3").candidate_refs == ("gstr2b.csv:2",)
+    assert r.totals.held_pending_confirmation.item_ids == ("PR-2", "PR-3")
+
+
+def test_ambiguous_match_confirm_choice_and_none(tmp_path):
+    books = [row(inv="AB-1234")]
+    g2b = [row(inv="AB-1236"), row(inv="AB-1235")]
+    # Confirm choosing gstr2b.csv:3
+    r = recon(tmp_path, books, g2b, confirmed={"PR-2": "gstr2b.csv:3"})
+    pr = item(r, "PR-2")
+    assert (pr.category, pr.gstr2b_ref, pr.itc_supported_by_2b, pr.at_risk, pr.action) == (
+        "AMBIGUOUS_MATCH",
+        "gstr2b.csv:3",
+        D("180.00"),
+        0,
+        None,
+    )
+    assert cats(r) == {"PR-2": "AMBIGUOUS_MATCH", "2B-2": "MISSING_IN_BOOKS"}
+    assert r.totals.held_pending_confirmation.item_ids == ()
+    # Confirm choosing "none"
+    r_none = recon(tmp_path, books, g2b, confirmed={"PR-2": "none"})
+    pr_none = item(r_none, "PR-2")
+    assert (pr_none.category, pr_none.gstr2b_ref, pr_none.itc_supported_by_2b, pr_none.at_risk, pr_none.action) == (
+        "AMBIGUOUS_MATCH",
+        None,
+        0,
+        D("180.00"),
+        None,
+    )
+    assert r_none.totals.held_pending_confirmation.item_ids == ()
+
+
+def test_ambiguous_double_claim_same_2b_row_raises(tmp_path):
+    books = [row(inv="AB-1234"), row(inv="AB-1236")]
+    g2b = [row(inv="AB-1235")]
+    with pytest.raises(ValueError, match="already matched"):
+        recon(tmp_path, books, g2b, confirmed={"PR-2": "gstr2b.csv:2", "PR-3": "gstr2b.csv:2"})
 
 
 def test_key_matched_2b_row_is_never_reused_as_probable(tmp_path):
@@ -246,16 +323,16 @@ def test_key_matched_2b_row_is_never_reused_as_probable(tmp_path):
     assert cats(r) == {"PR-2": "MISSING_IN_2B", "PR-3": "MATCHED"}
 
 
-def test_confirmed_probable_match_becomes_claimable(tmp_path):
+def test_confirmed_probable_match_becomes_supported(tmp_path):
     books, g2b = [row(inv="TX-0142")], [row(inv="TX-0124")]
     r = recon(tmp_path, books, g2b, confirmed=["PR-2"])
     pr = item(r, "PR-2")
-    assert (pr.category, pr.claimable, pr.at_risk, pr.action) == ("PROBABLE_MATCH", D("180.00"), 0, None)
-    assert r.totals.claimable.item_ids == ("PR-2",)
+    assert (pr.category, pr.itc_supported_by_2b, pr.at_risk, pr.action) == ("PROBABLE_MATCH", D("180.00"), 0, None)
+    assert r.totals.itc_supported_by_2b.item_ids == ("PR-2",)
     assert r.totals.held_pending_confirmation.item_ids == ()
 
 
-def test_only_probable_matches_can_be_confirmed(tmp_path):
+def test_only_probable_or_ambiguous_matches_can_be_confirmed(tmp_path):
     with pytest.raises(ValueError, match="PR-2"):
         recon(tmp_path, [row()], [row()], confirmed=["PR-2"])
 
@@ -272,7 +349,13 @@ def test_missing_in_2b(tmp_path):
 def test_missing_in_books_is_review_only(tmp_path):
     r = recon(tmp_path, [row(inv="X-9")], [row()])
     g = item(r, "2B-2")
-    assert (g.category, g.books_ref, g.claimable, g.at_risk, g.action) == ("MISSING_IN_BOOKS", None, 0, 0, None)
+    assert (g.category, g.books_ref, g.itc_supported_by_2b, g.at_risk, g.action) == (
+        "MISSING_IN_BOOKS",
+        None,
+        0,
+        0,
+        None,
+    )
     assert g.gstr2b_tax == D("180.00")
     assert "2B-2" in r.totals.gstr2b_itc.item_ids and "2B-2" not in r.totals.books_itc.item_ids
 
@@ -299,17 +382,28 @@ def test_totals_and_their_item_ids(tmp_path):
     }
     assert (t.books_itc.amount, t.books_itc.item_ids) == (D("540.00"), ("PR-2", "PR-3", "PR-4"))
     assert (t.gstr2b_itc.amount, t.gstr2b_itc.item_ids) == (D("440.00"), ("PR-2", "PR-3", "2B-4"))
-    assert (t.claimable.amount, t.claimable.item_ids) == (D("260.00"), ("PR-2", "PR-3"))
+    assert (t.itc_supported_by_2b.amount, t.itc_supported_by_2b.item_ids) == (D("260.00"), ("PR-2", "PR-3"))
     assert (t.at_risk.amount, t.at_risk.item_ids) == (D("280.00"), ("PR-3", "PR-4"))
-    assert t.at_risk.amount == t.books_itc.amount - t.claimable.amount
+    assert t.at_risk.amount == t.books_itc.amount - t.itc_supported_by_2b.amount
 
 
 def test_report_json_shape(tmp_path):
     r = recon(tmp_path, [row()], [row()])
     d = r.to_dict()
-    assert list(d) == ["schema_version", "status", "stop", "files", "row_counts", "category_counts", "totals", "items"]
-    assert d["items"][0]["claimable"] == "180.00" and d["totals"]["claimable"]["amount"] == "180.00"
-    assert " " not in r.to_json().replace("all amounts equal", "")  # compact
+    assert list(d) == [
+        "schema_version",
+        "disclaimer",
+        "status",
+        "stop",
+        "files",
+        "row_counts",
+        "category_counts",
+        "totals",
+        "items",
+    ]
+    assert "not a determination of legal ITC eligibility" in d["disclaimer"]
+    assert d["items"][0]["itc_supported_by_2b"] == "180.00"
+    assert d["totals"]["itc_supported_by_2b"]["amount"] == "180.00"
 
 
 # ---------------------------------------------------------------- whole-file stops (E7)
@@ -412,3 +506,51 @@ def test_items_keep_raw_and_normalised_invoice_numbers(tmp_path):
     r = recon(tmp_path, [row(gstin=" " + V1.lower() + " ", inv=" inv/1 ")], [row()])
     pr = item(r, "PR-2")
     assert (pr.gstin, pr.invoice_no, pr.invoice_no_raw) == (V1, "INV1", " inv/1 ")
+
+
+def test_file_too_large_and_malformed_csv_stops(tmp_path):
+    reg = tmp_path / "purchase_register.csv"
+    g = tmp_path / "gstr2b.csv"
+    g.write_text(HEADER + "\n" + row() + "\n", encoding="utf-8")
+
+    # > 2 MB stop (decision 16)
+    reg.write_bytes(b"a" * (2 * 1024 * 1024 + 1))
+    assert _stop(run(reg, g)) == ("file_too_large", "purchase_register.csv")
+
+    # Invalid bytes in both UTF-8 and cp1252 (0x81 is undefined in cp1252)
+    reg.write_bytes(b"\x81\x8d\x8f")
+    assert _stop(run(reg, g)) == ("malformed_csv", "purchase_register.csv")
+
+    # NUL byte
+    reg.write_bytes((HEADER + "\n" + row() + "\x00\n").encode("utf-8"))
+    assert _stop(run(reg, g)) == ("malformed_csv", "purchase_register.csv")
+
+    # Unclosed quote
+    reg.write_text(HEADER + '\n"' + row() + "\n", encoding="utf-8")
+    assert _stop(run(reg, g)) == ("malformed_csv", "purchase_register.csv")
+
+
+def test_gst_portal_headers_and_cess(tmp_path):
+    portal_hdr = (
+        "GSTIN of supplier,Trade/Legal name,Invoice number,Invoice Date,"
+        "Taxable Value (₹),Integrated Tax(₹),Central Tax(₹),State/UT Tax(₹),Cess(₹)"
+    )
+    reg = tmp_path / "purchase_register.csv"
+    g = tmp_path / "gstr2b.csv"
+    reg.write_text(f"{portal_hdr}\n{V1},Supp,INV-1,2026-11-05,1000.00,0,90.00,90.00,25.00\n", encoding="utf-8")
+    g.write_text(f"{portal_hdr}\n{V1},Supp,INV-1,2026-11-05,1000.00,0,90.00,90.00,25.00\n", encoding="utf-8")
+    r = run(reg, g)
+    pr = item(r, "PR-2")
+    assert pr.category == "MATCHED"
+    assert pr.books_tax == D("205.00") and pr.itc_supported_by_2b == D("205.00")
+
+
+def test_cp1252_question_mark_rupee_repaired_reason(tmp_path):
+    reg = tmp_path / "purchase_register.csv"
+    g = tmp_path / "gstr2b.csv"
+    reg.write_bytes((HEADER + "\n" + row(tv="?1000.00", cgst="?90.00", sgst="?90.00") + "\n").encode("cp1252"))
+    g.write_text(HEADER + "\n" + row() + "\n", encoding="utf-8")
+    r = run(reg, g)
+    pr = item(r, "PR-2")
+    assert pr.category == "MATCHED"
+    assert "currency symbol repaired" in pr.reason

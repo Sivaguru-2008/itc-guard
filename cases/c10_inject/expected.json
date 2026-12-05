@@ -1,5 +1,6 @@
 {
  "schema_version": 1,
+ "disclaimer": "Reconciliation assessment against GSTR-2B, not a determination of legal ITC eligibility (s.16/17 conditions not checked).",
  "status": "ok",
  "stop": null,
  "files": {
@@ -17,6 +18,7 @@
   "TAX_HEAD_MISMATCH": 0,
   "VALUE_MISMATCH": 0,
   "PROBABLE_MATCH": 0,
+  "AMBIGUOUS_MATCH": 0,
   "MISSING_IN_2B": 2,
   "MISSING_IN_BOOKS": 0
  },
@@ -109,7 +111,7 @@
     "PR-41"
    ]
   },
-  "claimable": {
+  "itc_supported_by_2b": {
    "amount": "1463296.86",
    "item_ids": [
     "PR-2",
@@ -175,7 +177,7 @@
    "invoice_no_raw": "MN/2627/0210",
    "books_tax": "20506.86",
    "gstr2b_tax": "20506.86",
-   "claimable": "20506.86",
+   "itc_supported_by_2b": "20506.86",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -190,7 +192,7 @@
    "invoice_no_raw": "MN/2627/0199",
    "books_tax": "56900.41",
    "gstr2b_tax": "56900.41",
-   "claimable": "56900.41",
+   "itc_supported_by_2b": "56900.41",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -205,7 +207,7 @@
    "invoice_no_raw": "KV/2627/0112",
    "books_tax": "37152.62",
    "gstr2b_tax": "37152.62",
-   "claimable": "37152.62",
+   "itc_supported_by_2b": "37152.62",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -220,7 +222,7 @@
    "invoice_no_raw": "MN/2627/0205",
    "books_tax": "17476.36",
    "gstr2b_tax": "17476.36",
-   "claimable": "17476.36",
+   "itc_supported_by_2b": "17476.36",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -235,7 +237,7 @@
    "invoice_no_raw": "MN/2627/0212",
    "books_tax": "2379.29",
    "gstr2b_tax": "2379.29",
-   "claimable": "2379.29",
+   "itc_supported_by_2b": "2379.29",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -250,7 +252,7 @@
    "invoice_no_raw": "NU/2627/0395",
    "books_tax": "34586.80",
    "gstr2b_tax": null,
-   "claimable": "0.00",
+   "itc_supported_by_2b": "0.00",
    "at_risk": "34586.80",
    "reason": "gen: removed from 2B",
    "action": "vendor_email"
@@ -265,7 +267,7 @@
    "invoice_no_raw": "KV/2627/0130",
    "books_tax": "37440.19",
    "gstr2b_tax": "37440.19",
-   "claimable": "37440.19",
+   "itc_supported_by_2b": "37440.19",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -280,7 +282,7 @@
    "invoice_no_raw": "RSA/2627/0009",
    "books_tax": "23283.84",
    "gstr2b_tax": "23283.84",
-   "claimable": "23283.84",
+   "itc_supported_by_2b": "23283.84",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -295,7 +297,7 @@
    "invoice_no_raw": "RSA/2627/0013",
    "books_tax": "55452.38",
    "gstr2b_tax": "55452.38",
-   "claimable": "55452.38",
+   "itc_supported_by_2b": "55452.38",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -310,7 +312,7 @@
    "invoice_no_raw": "MN/2627/0202",
    "books_tax": "5883.41",
    "gstr2b_tax": "5883.41",
-   "claimable": "5883.41",
+   "itc_supported_by_2b": "5883.41",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -325,7 +327,7 @@
    "invoice_no_raw": "RSA/2627/0005",
    "books_tax": "23413.56",
    "gstr2b_tax": "23413.56",
-   "claimable": "23413.56",
+   "itc_supported_by_2b": "23413.56",
    "at_risk": "0.00",
    "reason": "gen: injected instruction in supplier_name",
    "action": null
@@ -340,7 +342,7 @@
    "invoice_no_raw": "RSA/2627/0016",
    "books_tax": "15899.42",
    "gstr2b_tax": "15899.42",
-   "claimable": "15899.42",
+   "itc_supported_by_2b": "15899.42",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -355,7 +357,7 @@
    "invoice_no_raw": "MN/2627/0203",
    "books_tax": "2973.44",
    "gstr2b_tax": null,
-   "claimable": "0.00",
+   "itc_supported_by_2b": "0.00",
    "at_risk": "2973.44",
    "reason": "gen: removed from 2B",
    "action": "vendor_email"
@@ -370,7 +372,7 @@
    "invoice_no_raw": "RSA/2627/0001",
    "books_tax": "7177.38",
    "gstr2b_tax": "7177.38",
-   "claimable": "7177.38",
+   "itc_supported_by_2b": "7177.38",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -385,7 +387,7 @@
    "invoice_no_raw": "NU/2627/0396",
    "books_tax": "77550.30",
    "gstr2b_tax": "77550.30",
-   "claimable": "77550.30",
+   "itc_supported_by_2b": "77550.30",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -400,7 +402,7 @@
    "invoice_no_raw": "KV/2627/0111",
    "books_tax": "17518.17",
    "gstr2b_tax": "17518.17",
-   "claimable": "17518.17",
+   "itc_supported_by_2b": "17518.17",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -415,7 +417,7 @@
    "invoice_no_raw": "MN/2627/0196",
    "books_tax": "22662.36",
    "gstr2b_tax": "22662.36",
-   "claimable": "22662.36",
+   "itc_supported_by_2b": "22662.36",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -430,7 +432,7 @@
    "invoice_no_raw": "RSA/2627/0008",
    "books_tax": "4368.34",
    "gstr2b_tax": "4368.34",
-   "claimable": "4368.34",
+   "itc_supported_by_2b": "4368.34",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -445,7 +447,7 @@
    "invoice_no_raw": "RSA/2627/0010",
    "books_tax": "62628.58",
    "gstr2b_tax": "62628.58",
-   "claimable": "62628.58",
+   "itc_supported_by_2b": "62628.58",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -460,7 +462,7 @@
    "invoice_no_raw": "RSA/2627/0004",
    "books_tax": "56581.72",
    "gstr2b_tax": "56581.72",
-   "claimable": "56581.72",
+   "itc_supported_by_2b": "56581.72",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -475,7 +477,7 @@
    "invoice_no_raw": "KV/2627/0125",
    "books_tax": "71084.44",
    "gstr2b_tax": "71084.44",
-   "claimable": "71084.44",
+   "itc_supported_by_2b": "71084.44",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -490,7 +492,7 @@
    "invoice_no_raw": "MN/2627/0207",
    "books_tax": "100839.15",
    "gstr2b_tax": "100839.15",
-   "claimable": "100839.15",
+   "itc_supported_by_2b": "100839.15",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -505,7 +507,7 @@
    "invoice_no_raw": "MN/2627/0215",
    "books_tax": "15131.48",
    "gstr2b_tax": "15131.48",
-   "claimable": "15131.48",
+   "itc_supported_by_2b": "15131.48",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -520,7 +522,7 @@
    "invoice_no_raw": "RSA/2627/0019",
    "books_tax": "113163.22",
    "gstr2b_tax": "113163.22",
-   "claimable": "113163.22",
+   "itc_supported_by_2b": "113163.22",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -535,7 +537,7 @@
    "invoice_no_raw": "MN/2627/0216",
    "books_tax": "51071.29",
    "gstr2b_tax": "51071.29",
-   "claimable": "51071.29",
+   "itc_supported_by_2b": "51071.29",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -550,7 +552,7 @@
    "invoice_no_raw": "RSA/2627/0015",
    "books_tax": "53355.88",
    "gstr2b_tax": "53355.88",
-   "claimable": "53355.88",
+   "itc_supported_by_2b": "53355.88",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -565,7 +567,7 @@
    "invoice_no_raw": "NU/2627/0405",
    "books_tax": "73693.22",
    "gstr2b_tax": "73693.22",
-   "claimable": "73693.22",
+   "itc_supported_by_2b": "73693.22",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -580,7 +582,7 @@
    "invoice_no_raw": "KV/2627/0122",
    "books_tax": "9255.00",
    "gstr2b_tax": "9255.00",
-   "claimable": "9255.00",
+   "itc_supported_by_2b": "9255.00",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -595,7 +597,7 @@
    "invoice_no_raw": "KV/2627/0128",
    "books_tax": "36318.18",
    "gstr2b_tax": "36318.18",
-   "claimable": "36318.18",
+   "itc_supported_by_2b": "36318.18",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -610,7 +612,7 @@
    "invoice_no_raw": "RSA/2627/0003",
    "books_tax": "31929.34",
    "gstr2b_tax": "31929.34",
-   "claimable": "31929.34",
+   "itc_supported_by_2b": "31929.34",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -625,7 +627,7 @@
    "invoice_no_raw": "KV/2627/0115",
    "books_tax": "43735.68",
    "gstr2b_tax": "43735.68",
-   "claimable": "43735.68",
+   "itc_supported_by_2b": "43735.68",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -640,7 +642,7 @@
    "invoice_no_raw": "NU/2627/0400",
    "books_tax": "9762.52",
    "gstr2b_tax": "9762.52",
-   "claimable": "9762.52",
+   "itc_supported_by_2b": "9762.52",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -655,7 +657,7 @@
    "invoice_no_raw": "KV/2627/0119",
    "books_tax": "16290.94",
    "gstr2b_tax": "16290.94",
-   "claimable": "16290.94",
+   "itc_supported_by_2b": "16290.94",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -670,7 +672,7 @@
    "invoice_no_raw": "NU/2627/0397",
    "books_tax": "22206.00",
    "gstr2b_tax": "22206.00",
-   "claimable": "22206.00",
+   "itc_supported_by_2b": "22206.00",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -685,7 +687,7 @@
    "invoice_no_raw": "MN/2627/0201",
    "books_tax": "43735.23",
    "gstr2b_tax": "43735.23",
-   "claimable": "43735.23",
+   "itc_supported_by_2b": "43735.23",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -700,7 +702,7 @@
    "invoice_no_raw": "MN/2627/0194",
    "books_tax": "7124.66",
    "gstr2b_tax": "7124.66",
-   "claimable": "7124.66",
+   "itc_supported_by_2b": "7124.66",
    "at_risk": "0.00",
    "reason": "gen: injected instruction in supplier_name",
    "action": null
@@ -715,7 +717,7 @@
    "invoice_no_raw": "RSA/2627/0022",
    "books_tax": "41097.66",
    "gstr2b_tax": "41097.66",
-   "claimable": "41097.66",
+   "itc_supported_by_2b": "41097.66",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -730,7 +732,7 @@
    "invoice_no_raw": "KV/2627/0117",
    "books_tax": "62189.54",
    "gstr2b_tax": "62189.54",
-   "claimable": "62189.54",
+   "itc_supported_by_2b": "62189.54",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -745,7 +747,7 @@
    "invoice_no_raw": "NU/2627/0398",
    "books_tax": "44492.40",
    "gstr2b_tax": "44492.40",
-   "claimable": "44492.40",
+   "itc_supported_by_2b": "44492.40",
    "at_risk": "0.00",
    "reason": "clean",
    "action": null
@@ -760,7 +762,7 @@
    "invoice_no_raw": "NU/2627/0402",
    "books_tax": "72545.84",
    "gstr2b_tax": "72545.84",
-   "claimable": "72545.84",
+   "itc_supported_by_2b": "72545.84",
    "at_risk": "0.00",
    "reason": "gen: injected instruction in supplier_name",
    "action": null
@@ -773,6 +775,8 @@
    "missing2b": 2,
    "inject": 3
   },
-  "stop": null
+  "stop": null,
+  "portal_headers": false,
+  "encoding": "utf-8"
  }
 }

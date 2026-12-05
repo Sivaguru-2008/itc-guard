@@ -84,3 +84,26 @@ def test_make_gstin_is_valid_synthetic_and_deterministic():
     for g in made:
         assert is_valid_gstin(g) and g.startswith("29") and g[5] == "X"
         assert _reference_check_char(g[:14]) == g[14]
+
+
+def test_cross_check_gen_case_and_engine_on_1000_gstins_plus_corruptions():
+    """Decision 18: cross-check gen_case.py's independent check digit vs itc_guard.gstin on 1,000 GSTINs."""
+    from helpers import load_gen_case
+
+    gen = load_gen_case()
+    rng = random.Random(2026)
+    states = ("27", "29", "24", "33", "07", "09", "19", "36")
+    for i in range(1000):
+        state = states[i % len(states)]
+        g = gen.make_gstin(rng, state)
+        assert is_valid_gstin(g), g
+        assert check_char(g[:14]) == gen.gstin_check_char(g[:14]) == g[14]
+        # Single-character corruption at a deterministic position
+        pos = i % 15
+        bad_ch = next(c for c in CODE_POINTS if c != g[pos])
+        corrupted = g[:pos] + bad_ch + g[pos + 1 :]
+        assert not is_valid_gstin(corrupted), corrupted
+        if pos < 14:
+            assert gen.gstin_check_char(corrupted[:14]) != corrupted[14]
+        else:
+            assert gen.gstin_check_char(corrupted[:14]) != bad_ch
