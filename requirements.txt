@@ -5,3 +5,4 @@ rapidfuzz==3.14.7
 pytest==9.2.0
 # TrueForge Python SDK (pip name from docs/api/use-agent.mdx, "Install and connect").
 trueforge-sdk==0.188.0
+streamlit==1.68.0
