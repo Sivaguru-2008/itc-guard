@@ -1,58 +1,108 @@
-# TrueForge upstream PR prep
+# TrueForge upstream PR prep — Phase 4D
 
-No PR was opened or posted. The local branch is `refs/trueforge` → `fix/iteration-limit-per-turn`.
+No PR was opened, and nothing was posted or pushed. The implementation is committed on the local branch `refs/trueforge` → `fix/iteration-limit-per-turn`.
 
-## Candidate title
+## PR title
 
-`fix(core): enforce iteration_limit across approval pauses`
+`feat(core): add opt-in turn-wide iteration limit`
 
-## Issue text
+## Issue and reproduction
 
-`iteration_limit` is described as a per-turn safety cap, but the iteration counter is cleared when a turn pauses for tool approval. A model that repeatedly calls an approval-gated tool can therefore continue across pauses without reaching the configured limit. In our Ollama Qwen Coder Tools 7B spike, the agent reached 157 approval pauses in one turn with `iteration_limit: 10`.
+`iteration_limit` resets when an agent pauses for approval or a user question. With a model that repeatedly requests an approval-gated tool, the limit therefore applies to each resumed phase rather than the whole turn. In the Ollama 7B spike, the agent reached 157 approval pauses in one turn with `iteration_limit: 10`.
 
-## Reproduction and regression test
+The regression fixture uses a model that keeps calling an approval-gated tool, with each call approved. Before the fix, `iteration_limit: 2` allowed the flow to reach a third pause because the count restarted when the first two phases ended.
 
-The test drives a model that repeatedly calls an approval-gated `write_note` tool, approves each call, and sets `iteration_limit` to 2. It expects two approvals followed by the iteration-limit error. Current behavior reaches a third pause before the test's cleanup cancellation.
+## Finding and the two readings
 
-- Test: `TurnHandle.send() full-approval resume (agent-session e2e) › enforces iteration_limit across repeated approval pauses`
-- Upstream test files changed: `packages/trueforge-core/tests/agent-session/turnResume.test.ts`, `packages/trueforge-core/tests/orchestration/helpers/helpers.ts`
-- Command: `pnpm --filter @truefoundry/trueforge-core test --runInBand tests/agent-session/turnResume.test.ts -t "enforces iteration_limit across repeated approval pauses"`
-- Output: **1 test failed** as intended; `Expected: 2`, `Received: 3` for approval pauses. The focused Jest run completed in 4.21 seconds. The full unit suite was not run because the source comment below makes the per-phase reset an explicit design reading; this work stopped after adding and running the failing regression test.
+The docs had promised a turn-wide cap:
 
-## Finding and competing readings
+> “Max agent-loop iterations per turn (1–1024). A safety stop for runaway loops.”
 
-The implementation resets the counter on every pause:
+The pause path instead reset the running phase. Its source comment says:
 
-```ts
-if (event.transition.status === 'paused') {
-  orchestrator.resetRunningPhaseMetrics();
-}
-```
+> “Drop this running phase's totals. The next one starts from zero.”
 
-`AgentThread.resetRunningPhaseMetrics()` says, “Drop this running phase's totals. The next one starts from zero.” It resets `this.iterations = 0` along with the phase metrics.
+`AgentThread.resetRunningPhaseMetrics()` also sets `this.iterations = 0`, and `TurnHandle` calls it after a pause. These support two readings:
 
-The API table in `docs/create-agent/overview.mdx` promises: “Max agent-loop iterations per turn (1–1024). A safety stop for runaway loops.”
+1. **Turn-wide contract:** the docs describe the intended safety cap, so the iteration count should span approval and question pauses.
+2. **Per-phase contract:** the reset is intentional, so `iteration_limit` applies to each running phase and the docs overstated its scope.
 
-The two readings are therefore:
+This PR preserves the existing per-phase behavior by default and adds an explicit opt-in for the first reading. That keeps existing agents compatible while allowing callers that need a whole-turn bound to configure one.
 
-1. **Per-turn contract:** the docs are correct; approval pauses must not reset the iteration limit, and the counter should span all resumed segments.
-2. **Per-phase behavior:** the reset is intentional; `iteration_limit` applies separately to each running segment, and the docs overstate it as a per-turn cap.
+## PR description
 
-This change does not choose between them. The upstream runtime fix and full unit suite remain outstanding until the lead resolves that contract ambiguity.
+An approval or question pause starts a new agent phase, and `iteration_limit` currently resets with that phase. This can let a turn exceed the configured count when a model repeatedly requests gated actions; our Ollama 7B spike reached 157 approval pauses with `iteration_limit: 10`.
 
-## Separate documentation default mismatch
+The docs previously described `iteration_limit` as applying per turn, while the pause code resets the phase counter. The code comment and runtime behavior support a per-phase reading, so this change keeps that behavior as the default and adds the opt-in `turn_iteration_limit` for users who need a cap across the full turn.
 
-`docs/create-agent/overview.mdx` also gives two defaults for `iteration_limit`:
+The new field is validated as a positive integer up to 1024, documented in the agent config, and enforced with a counter that persists through approval/question pauses and turn rebuilds. Reaching it ends the turn through the existing iteration-limit path. The docs now say that `iteration_limit` applies per resumed phase and use the source constant's default of 512. No SDK or `openapi.json` generation was run, and no generated SDK or OpenAPI files are included, as fork PRs should change source only.
 
-- At line 136: “default 100.”
-- In the config table at line 419: “Default: 512.”
+## Files changed
 
-`packages/trueforge-core/src/agent-session/schemas/agentSpec.ts` sets `DEFAULT_AGENT_CONFIG_ITERATION_LIMIT = 512`. Align the prose default of 100 with the current 512 default as a separate small documentation item.
+The branch changes these 40 files:
 
-## PR description draft
+- `.changeset/quiet-tigers-turn.md`
+- `docs/create-agent/overview.mdx`
+- `packages/trueforge-core/src/agent-session/SessionHandle.ts`
+- `packages/trueforge-core/src/agent-session/TurnHandle.ts`
+- `packages/trueforge-core/src/agent-session/TurnResourceResolver.ts`
+- `packages/trueforge-core/src/agent-session/models/TurnRecord.ts`
+- `packages/trueforge-core/src/agent-session/schemas/agentSpec.ts`
+- `packages/trueforge-core/src/agent-session/store/ISessionStore.ts`
+- `packages/trueforge-core/src/agent-session/store/InMemorySessionStore.ts`
+- `packages/trueforge-core/src/core/runtime/AgentDefinition.ts`
+- `packages/trueforge-core/src/core/runtime/AgentThread.ts`
+- `packages/trueforge-core/src/core/runtime/AgentThread.types.ts`
+- `packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts`
+- `packages/trueforge-core/src/core/runtime/TurnIterationCounter.ts`
+- `packages/trueforge-core/tests/agent-session/agentSpecDefaults.test.ts`
+- `packages/trueforge-core/tests/agent-session/autoModel.test.ts`
+- `packages/trueforge-core/tests/agent-session/capabilityState.test.ts`
+- `packages/trueforge-core/tests/agent-session/resolveAgentSpec.test.ts`
+- `packages/trueforge-core/tests/agent-session/store/storeContractSuite.ts`
+- `packages/trueforge-core/tests/agent-session/testHelpers.ts`
+- `packages/trueforge-core/tests/agent-session/turnResume.test.ts`
+- `packages/trueforge-core/tests/core/llm/toOpenAIChatMessage.test.ts`
+- `packages/trueforge-core/tests/core/runtime/deferredLoading.test.ts`
+- `packages/trueforge-core/tests/core/runtime/finishReasonError.test.ts`
+- `packages/trueforge-core/tests/core/runtime/modelMessageReasoningContent.test.ts`
+- `packages/trueforge-core/tests/core/runtime/unknownToolLogging.test.ts`
+- `packages/trueforge-core/tests/orchestration/helpers/helpers.ts`
+- `packages/trueforge-core/tests/orchestration/orchestration.test.ts`
+- `packages/trueforge-core/tests/orchestration/orchestrationApproval.test.ts`
+- `packages/trueforge-core/tests/orchestration/orchestrationMcpAuth.test.ts`
+- `packages/trueforge-core/tests/orchestration/orchestrationUserMessageReset.test.ts`
+- `packages/trueforge-core/tests/orchestration/orchestrationWithTools.test.ts`
+- `packages/trueforge/src/db/postgres/session-store/queries/turns.ts`
+- `packages/trueforge/src/db/postgres/types.ts`
+- `packages/trueforge/src/db/sqlite/session-store/queries/turns.ts`
+- `packages/trueforge/src/db/sqlite/types.ts`
+- `packages/trueforge/tests/db/memoryIngestStoreContractSuite.ts`
+- `packages/trueforge/tests/unit/apis/sessions.test.ts`
+- `packages/trueforge/tests/unit/apis/turnSendOwnership.test.ts`
+- `packages/trueforge/tests/unit/apis/turns.test.ts`
 
-The proposed regression test reproduces an iteration-limit overrun when an agent repeatedly calls an approval-gated tool. With a limit of 2, the current implementation reaches a third approval pause because the iteration counter is reset when each pause is persisted. A TrueForge/Ollama 7B spike reached 157 approval pauses with a limit of 10.
+Diff from upstream base `7b47961`: **40 files changed, 287 insertions(+), 11 deletions(-)**.
 
-The docs describe the cap as applying per turn, while the pause path resets running-phase metrics and iterations. Runtime changes are on hold pending a decision about whether the intended contract is per turn or per running phase. The focused regression test currently fails against the existing behavior. No runtime fix or full unit-suite result is included yet.
+## Tests and checks
 
-Files currently changed on the local upstream branch are the regression test and its tool-call fixture. No PR was opened or posted; the branch remains local.
+New/updated regression coverage:
+
+- `resets iteration_limit for each resumed phase by default` — passed.
+- `enforces turn_iteration_limit across repeated approval pauses` — passed.
+- `validates the optional turn-wide iteration limit` — passed.
+- `writes paused state and turn iteration count atomically without terminal metrics` — passed in the shared store contract.
+
+Validation results:
+
+- `pnpm test` — passed across the full monorepo: **4,767 passed, 1 skipped, 0 failed** (core 849 passed/1 skipped; assistant UI runtime 326; TrueForge UI 2,526; server 1,048; frontend 18).
+- `pnpm typecheck` — passed; `pnpm --filter @truefoundry/trueforge typecheck` — passed.
+- `pnpm lint:ci --no-cache` — passed; `pnpm format:check` — passed.
+- `pnpm test:store:local` — passed: **275 passed, 1 skipped** across the local store suite.
+- `pnpm build` — passed with a 4 GiB Node heap.
+
+The unit/typecheck scripts may create ignored local build or declaration outputs as part of their normal tasks. No generated SDK or OpenAPI source files were changed.
+
+## Separate docs default mismatch
+
+The old `iteration_limit` prose default said **100**, while the config table and `DEFAULT_AGENT_CONFIG_ITERATION_LIMIT` source constant said **512**. The docs now use **512**. This default correction is independent of the new opt-in field.
