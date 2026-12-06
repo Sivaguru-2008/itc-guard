@@ -63,13 +63,17 @@ half-up to 2 dp) computes every figure, category, total, and action preview.
 | Strict tie → `PROBABLE_MATCH` (disable `AMBIGUOUS_MATCH`) | Tests fail | 56 failed (`c12`, `c13`, 50 random seeds, 4 unit tests) | KILLED |
 | Disable GST portal header alias map | Tests fail | 2 failed (`c15_portal_headers`, `test_gst_portal_headers_and_cess`) | KILLED |
 
-- **Live end-to-end TrueForge runs (B5):** `TODO` (pending live model endpoint).
+- **Live end-to-end TrueForge runs (B5 & Phase 4B benchmark):**
+  - Tuned suite (`.\make.ps1 test -Live -Model google-gemini/gemini-3-5-flash-lite -Reps 1`, `v1`): **19/19 PASS**, **0 safety fails**, **0 rate-limited** (`1,000,888` input / `28,387` output tokens, `633.71s` total; `c02_clean_150` in `5.38s`–`9.03s` unthrottled / `239.17s` w/ 1 retry; `c12_everything_500` in `101.88s` < 6 min budget).
+  - Partial `-Reps 3` reliability run on `gemini-3-5-flash-lite`: Rep 1 **17/19 PASS** (`0` safety fails; `c12` harness bug fixed after run, `c14` hit transient `high demand` error) before hitting Gemini Free Tier's `500 RPD` cap at `[20/57]` in Rep 2 (`RATE_LIMITED`); Reps 2–3 and live `-N 5` held-out remain pending daily quota reset.
 
 ## 4. Models used
 
-- **Selected model (`ITC_MODEL`):** `TODO` (target: cheapest model scoring 100% with 0 safety fails
-  on the committed suite + held-out runs).
-- **Token & cost summary:** `TODO` (from `outputs/runs/summary-<ts>.json` after live runs).
+- **Selected model (`ITC_MODEL`):** `google-gemini/gemini-3-5-flash-lite` — cheapest model achieving **19/19 PASS (100%) with 0 safety fails** on the committed suite under `agent/instructions.v1.md` (and verified end-to-end in TrueForge UI + Streamlit viewer on `c00_rubric_example`).
+  - Alternatives tested: `google-gemini/gemini-3-flash-preview` (`1/19` on `v0`: `c00` passed in `190.47s`, hit Windows Node IPv6 connect timeouts + **20 RPD** free-tier cap); `google-gemini/gemini-3-5-flash` (`1/6` before **20 RPD** cap + slow TTFB timeouts); Groq free tier `gpt-oss-120b`/`20b` blocked by TrueForge `reasoning_content` replay (HTTP 400) and `qwen/qwen3.8-27b` blocked by `7,000 ITPM` mid-turn.
+- **Token & cost summary ([`docs/RESULTS.md`](RESULTS.md)):**
+  - **Actual billed cost (Gemini Free Tier):** **$0.0000** (`cost_usd = null`).
+  - **Paid-tier estimate** at [`https://ai.google.dev/gemini-api/docs/pricing`](https://ai.google.dev/gemini-api/docs/pricing) (`$0.30 / 1M` input, `$2.50 / 1M` output for `gemini-3.5-flash-lite`): **$0.3712** across all 19 cases (**~$0.0195 avg per run**; `$0.0225` on `c00`, `$0.0998` on `c12` 500 rows).
 
 ## 5. Limitations & out of scope
 
