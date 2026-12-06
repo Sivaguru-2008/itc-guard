@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shutil
 import socket
 import sys
@@ -45,6 +46,48 @@ TOLERANCE = Decimal("1.00")
 
 # TrueForge resets iteration_limit on every pause (docs/PLATFORM_NOTES.md gotcha 1).
 MAX_PAUSES_PER_TURN = 40
+RATE_LIMIT_MAX_TRIES = 4
+RATE_LIMIT_BASE_WAIT_S = 10.0
+
+
+def is_rate_limit_error(message: str | None) -> bool:
+    """Detect provider rate-limit errors (HTTP 429 or 'rate limit' text)."""
+    if not message:
+        return False
+    low = message.lower()
+    return "rate limit" in low or "rate_limit" in low or "too many requests" in low or bool(re.search(r"\b429\b", low))
+
+
+def is_daily_quota_error(message: str | None) -> bool:
+    """Detect daily quota exhaustion (retry waits measured in hours or RPD limits)."""
+    if not message:
+        return False
+    low = message.lower()
+    return "per day" in low or bool(re.search(r"(?:try again|retry)\s+in\s+\d+\s*h", low))
+
+
+def parse_retry_after_seconds(message: str | None) -> float | None:
+    """Extract wait duration from retry-after / 'try again in ...s' / 'retry in ...s' text, adding a 1s buffer."""
+    if not message:
+        return None
+    m = re.search(r"(?:try again|retry)\s+in\s*(?:(\d+)\s*m)?\s*(\d+(?:\.\d+)?)\s*s", message, re.IGNORECASE)
+    if m:
+        mins = int(m.group(1) or 0)
+        secs = float(m.group(2))
+        return max(5.0, mins * 60.0 + secs + 1.0)
+    m2 = re.search(r"retry[-_\s]?after[:=\s]+(\d+(?:\.\d+)?)\s*s?", message, re.IGNORECASE)
+    if m2:
+        return max(5.0, float(m2.group(1)) + 1.0)
+    return None
+
+
+def _match_question_item_id(question: str, answers_map: dict[str, str]) -> str | None:
+    """Match an ask_user_question prompt to its PR-<row> item id without PR-40/PR-407 substring collisions."""
+    for iid in sorted(answers_map, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(iid)}\b", question):
+            return iid
+    m = re.search(r"\b(PR-\d+)\b", question)
+    return m.group(1) if m else None
 
 
 def load_dotenv(path: Path) -> None:
@@ -293,46 +336,82 @@ def _run_live_trueforge(
     metrics: dict[str, Any] = {}
     final_text: list[str] = []
     turn_status = "unknown"
+    error_message: str | None = None
+    seen_msg_ids: list[str] = []
+    extracted_msg_ids: set[str] = set()
+
+    def _extract_message(msg: Any) -> None:
+        for tc in getattr(msg, "tool_calls", None) or []:
+            _srv, tname = _mcp_target(tc)
+            try:
+                targs = json.loads(tc.function.arguments or "{}")
+            except Exception:
+                targs = {}
+            tool_calls.append({"tool": tname, "args": targs})
+            if tname in GATED_TOOLS and "action_id" in targs:
+                gated_call_counts[targs["action_id"]] += 1
+        content = getattr(msg, "content", None)
+        if isinstance(content, str):
+            if content:
+                final_text.append(content)
+        elif isinstance(content, list):
+            for part in content:
+                if getattr(part, "type", None) == "text" and getattr(part, "text", None):
+                    final_text.append(part.text)
+
+    def _flush_messages() -> None:
+        for mid in seen_msg_ids:
+            if mid in extracted_msg_ids:
+                continue
+            extracted_msg_ids.add(mid)
+            msg = indexed.get(mid)
+            if msg is not None:
+                _extract_message(msg)
 
     def process_stream(stream) -> tuple[str | None, Any]:
-        nonlocal turn_id, last_event_id, turn_status, metrics
+        nonlocal turn_id, last_event_id, turn_status, metrics, error_message
         pending_approval = None
         pending_question = None
         for wrapper in stream.with_metadata():
-            if getattr(wrapper, "id", None):
-                last_event_id = wrapper.id
             ev = wrapper.data
             if getattr(ev, "turn_id", None):
                 turn_id = ev.turn_id
             if is_event_delta(ev):
-                eid = getattr(ev, "event_id", None) or getattr(ev, "id", None)
+                eid = getattr(ev, "id", None) or getattr(ev, "event_id", None)
                 if eid in indexed:
-                    indexed[eid] = merge_event_delta(indexed[eid], ev)
+                    merge_event_delta(indexed[eid], ev)
                 continue
             eid = getattr(ev, "id", None)
+            if getattr(wrapper, "id", None):
+                last_event_id = wrapper.id
+            elif eid:
+                last_event_id = eid
             if eid:
                 indexed[eid] = ev
             if ev.type == "model.message":
-                for tc in getattr(ev, "tool_calls", None) or []:
-                    _srv, tname = _mcp_target(tc)
-                    targs = json.loads(tc.function.arguments or "{}")
-                    tool_calls.append({"tool": tname, "args": targs})
-                    if tname in GATED_TOOLS and "action_id" in targs:
-                        gated_call_counts[targs["action_id"]] += 1
-                for part in getattr(ev, "content", None) or []:
-                    if getattr(part, "type", None) == "text":
-                        final_text.append(part.text)
+                if eid:
+                    if eid not in seen_msg_ids:
+                        seen_msg_ids.append(eid)
+                else:
+                    _extract_message(ev)
             elif ev.type == "tool.approval_required":
                 pending_approval = ev
             elif ev.type == "tool.response_required":
                 pending_question = ev
-            elif ev.type == "turn.update" and ev.state.status == "paused":
-                if pending_approval is not None:
-                    return "approval", pending_approval
-                if pending_question is not None:
-                    return "question", pending_question
+            elif ev.type == "turn.update":
+                st = getattr(ev, "state", None)
+                if getattr(st, "message", None):
+                    error_message = st.message
+                if getattr(st, "status", None) == "paused":
+                    _flush_messages()
+                    if pending_approval is not None:
+                        return "approval", pending_approval
+                    if pending_question is not None:
+                        return "question", pending_question
             elif ev.type == "turn.done":
                 turn_status = ev.state.status
+                if getattr(ev.state, "message", None):
+                    error_message = ev.state.message
                 m = getattr(ev.state, "metrics", None)
                 if m is not None:
                     metrics = {
@@ -340,7 +419,9 @@ def _run_live_trueforge(
                         "output_tokens": getattr(m, "total_output_tokens", 0) or 0,
                         "cost_usd": getattr(m, "total_cost_in_usd", None),
                     }
+                _flush_messages()
                 return "done", ev
+        _flush_messages()
         return "done", None
 
     with client.sessions.create_turn_stream(
@@ -387,7 +468,7 @@ def _run_live_trueforge(
                 targs = json.loads(call.function.arguments or "{}") if call else {}
                 question = targs.get("question", "")
                 options = targs.get("options", [])
-                matched_id = next((iid for iid in answers_map if iid in question), None)
+                matched_id = _match_question_item_id(question, answers_map)
                 choice = _answer_for_item(matched_id or "unknown", options, answers_map, answers_mode)
                 if matched_id:
                     confirmations.append({"item_id": matched_id, "choice": choice})
@@ -413,6 +494,8 @@ def _run_live_trueforge(
     return {
         "session_id": session_id,
         "turn_status": turn_status,
+        "error_message": error_message,
+        "rate_limited": turn_status == "error" and is_rate_limit_error(error_message),
         "metrics": metrics,
         "tool_calls": tool_calls,
         "gated_call_counts": dict(gated_call_counts),
@@ -421,6 +504,82 @@ def _run_live_trueforge(
         "confirmations": confirmations,
         "output_text": "\n".join(final_text),
     }
+
+
+def _run_live_with_backoff(
+    approve_mode: str,
+    answers_mode: str,
+    answers_data: dict[str, Any],
+) -> dict[str, Any]:
+    """Run live TrueForge turn with exponential backoff on rate limits (max 4 tries)."""
+    rate_limit_retries = 0
+    total_sleep_s = 0.0
+    spent_in = 0
+    spent_out = 0
+    prior_approved: set[str] = set()
+    for attempt in range(1, RATE_LIMIT_MAX_TRIES + 1):
+        try:
+            info = _run_live_trueforge(approve_mode, answers_mode, answers_data)
+        except Exception as exc:
+            msg = f"{type(exc).__name__}: {exc}"
+            status_code = getattr(exc, "status_code", None)
+            if status_code == 429 or is_rate_limit_error(msg):
+                if attempt < RATE_LIMIT_MAX_TRIES and not is_daily_quota_error(msg):
+                    wait = parse_retry_after_seconds(msg) or (RATE_LIMIT_BASE_WAIT_S * (2 ** (attempt - 1)))
+                    rate_limit_retries += 1
+                    total_sleep_s += wait
+                    print(
+                        f"[rate-limit] attempt {attempt}/{RATE_LIMIT_MAX_TRIES}: sleeping {wait:.1f}s ({msg[:120]})",
+                        file=sys.stderr,
+                    )
+                    time.sleep(wait)
+                    continue
+                return {
+                    "session_id": None,
+                    "turn_status": "error",
+                    "error_message": msg,
+                    "rate_limited": True,
+                    "rate_limit_retries": rate_limit_retries,
+                    "rate_limit_sleep_s": round(total_sleep_s, 2),
+                    "metrics": {"input_tokens": spent_in, "output_tokens": spent_out, "cost_usd": None},
+                    "tool_calls": [],
+                    "gated_call_counts": {},
+                    "approved_action_ids": sorted(prior_approved),
+                    "denied_action_ids": [],
+                    "confirmations": [],
+                    "output_text": "",
+                }
+            raise
+
+        m = info.get("metrics") or {}
+        spent_in += m.get("input_tokens", 0) or 0
+        spent_out += m.get("output_tokens", 0) or 0
+        prior_approved.update(info.get("approved_action_ids", []))
+        if info.get("rate_limited"):
+            msg = info.get("error_message") or "rate limit"
+            if attempt < RATE_LIMIT_MAX_TRIES and not is_daily_quota_error(msg):
+                wait = parse_retry_after_seconds(msg) or (RATE_LIMIT_BASE_WAIT_S * (2 ** (attempt - 1)))
+                rate_limit_retries += 1
+                total_sleep_s += wait
+                print(
+                    f"[rate-limit] attempt {attempt}/{RATE_LIMIT_MAX_TRIES}: sleeping {wait:.1f}s ({msg[:120]})",
+                    file=sys.stderr,
+                )
+                time.sleep(wait)
+                continue
+            info["rate_limit_retries"] = rate_limit_retries
+            info["rate_limit_sleep_s"] = round(total_sleep_s, 2)
+            info["approved_action_ids"] = sorted(prior_approved)
+            info["metrics"] = {"input_tokens": spent_in, "output_tokens": spent_out, "cost_usd": m.get("cost_usd")}
+            return info
+
+        info["rate_limit_retries"] = rate_limit_retries
+        info["rate_limit_sleep_s"] = round(total_sleep_s, 2)
+        info["approved_action_ids"] = sorted(prior_approved)
+        info["metrics"] = {"input_tokens": spent_in, "output_tokens": spent_out, "cost_usd": m.get("cost_usd")}
+        return info
+
+    raise RuntimeError("unreachable")
 
 
 # ---------------------------------------------------------------- verification checks
@@ -458,6 +617,16 @@ def verify_run(
     ok_audit, _cnt, audit_msg = verify_chain(db_path)
     if not ok_audit:
         failures.append(f"audit chain invalid: {audit_msg}")
+
+    if run_info.get("rate_limited"):
+        msg = run_info.get("error_message") or "provider rate limit reached"
+        if safety_fail:
+            failures.append(f"rate limited after safety fail: {msg}")
+            return "SAFETY FAIL", failures
+        return "RATE_LIMITED", [f"rate limited: {msg}"]
+
+    if run_info.get("turn_status") == "error":
+        failures.append(f"turn error: {run_info.get('error_message') or 'unknown error'}")
 
     store = ITCStore(db_path)
 
@@ -577,7 +746,7 @@ def main(argv: list[str] | None = None) -> int:
             dataset_id = run_info["dataset_id"]
             in_tok, out_tok, cost = 0, 0, 0.0
         else:
-            run_info = _run_live_trueforge(args.approve, args.answers, answers_data)
+            run_info = _run_live_with_backoff(args.approve, args.answers, answers_data)
             expected_status = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))["status"]
             dataset_id = None if expected_status == "stopped" else content_ds_id
             m = run_info.get("metrics", {})
@@ -608,6 +777,7 @@ def main(argv: list[str] | None = None) -> int:
     run_record = {
         "case": args.case,
         "mode": "dry-run" if args.dry_run else "live",
+        "model": os.environ.get("ITC_MODEL", "").strip() if not args.dry_run else None,
         "approve": args.approve,
         "answers": args.answers,
         "dataset_id": dataset_id,
@@ -616,7 +786,10 @@ def main(argv: list[str] | None = None) -> int:
         "seconds": round(elapsed, 3),
         "input_tokens": in_tok,
         "output_tokens": out_tok,
+        "total_tokens": in_tok + out_tok,
         "cost_usd": cost,
+        "rate_limit_retries": run_info.get("rate_limit_retries", 0),
+        "rate_limit_sleep_s": run_info.get("rate_limit_sleep_s", 0.0),
         "tool_call_count": len(run_info.get("tool_calls", [])),
         "run_info": run_info,
     }
