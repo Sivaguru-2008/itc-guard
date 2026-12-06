@@ -517,9 +517,10 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "GATED WRITE: send one vendor follow-up email to the mock outbox. "
-            "Copy action_id, gstin, item_ids, and amount_at_risk EXACTLY from reconcile.proposed_actions. "
-            "Call AT MOST ONCE per action_id; never call again after executed, already_executed, rejected, or denial."
+            "GATED WRITE (ONLY when proposed action kind=='vendor_email'): send one vendor follow-up email "
+            "to the mock outbox. Copy action_id, gstin, item_ids (clean string array), and amount_at_risk "
+            "EXACTLY from proposed_actions. NEVER call for kind=='reversal_entry'. Call AT MOST ONCE per "
+            "action_id; never call again after executed, already_executed, rejected_*, or denial."
         ),
         annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True),
     )
@@ -543,9 +544,10 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "GATED WRITE: post one duplicate-invoice ITC reversal journal entry to the mock ledger. "
-            "Copy action_id, item_ids, and amount EXACTLY from reconcile.proposed_actions. "
-            "Call AT MOST ONCE per action_id; never call again after executed, already_executed, rejected, or denial."
+            "GATED WRITE (ONLY when proposed action kind=='reversal_entry'): post one duplicate-invoice "
+            "ITC reversal journal entry to the mock ledger. Copy action_id, item_ids (clean string array), "
+            "and amount (from amount_at_risk) EXACTLY from proposed_actions. NEVER call for kind=='vendor_email'. "
+            "Call AT MOST ONCE per action_id; never call again after executed, already_executed, rejected_*, or denial."
         ),
         annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True),
     )
