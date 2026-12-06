@@ -186,8 +186,7 @@ def build_vendor_email_text(
     for it in items:
         row = books_rows[it.books_ref]
         tax_heads = ", ".join(
-            f"{head.upper()} INR {getattr(row, head):.2f}" for head, _ in REVERSAL_CREDIT_ACCOUNTS
-            if head != "cess"
+            f"{head.upper()} INR {getattr(row, head):.2f}" for head, _ in REVERSAL_CREDIT_ACCOUNTS if head != "cess"
         )
         if row.cess > ZERO:
             tax_heads += f", CESS INR {row.cess:.2f}"
@@ -197,18 +196,17 @@ def build_vendor_email_text(
         }.get(it.category)
         if it.category == "VALUE_MISMATCH":
             matching_row = gstr2b_rows[it.gstr2b_ref]
+            tax_fields = ("igst", "cgst", "sgst", "cess")
             difference = max(
                 abs(row.taxable_value - matching_row.taxable_value),
-                sum(
-                    (abs(getattr(row, field) - getattr(matching_row, field)) for field in ("igst", "cgst", "sgst", "cess")),
-                    ZERO,
-                ),
+                sum((abs(getattr(row, f) - getattr(matching_row, f)) for f in tax_fields), ZERO),
             )
             instruction = f"amount differs from our books by INR {difference:.2f}; please verify and amend"
         if instruction is None:
             raise ValueError(f"vendor email does not support category {it.category!r}")
         lines.append(
-            f"- Invoice {it.invoice_no}; date {row.invoice_date.isoformat()}; taxable value INR {row.taxable_value:.2f}; "
+            f"- Invoice {it.invoice_no}; date {row.invoice_date.isoformat()}; "
+            f"taxable value INR {row.taxable_value:.2f}; "
             f"tax as booked: {tax_heads} (total INR {row.tax:.2f}); {instruction}."
         )
     return subject, "\n".join(lines)

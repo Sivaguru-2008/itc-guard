@@ -350,14 +350,22 @@ def test_gated_tool_rule2_exactly_once_already_executed(mcp_env):
     ledger_row = mcp_env["store"].list_ledger(ds_id)[0]
     assert rev_act["preview"]["narration"] == ledger_row["narration"]
     assert rev_act["preview"]["amount"] == ledger_row["amount"]
-    assert rev_act["preview"]["debit"] == ledger_row["debit"] == {
-        "account": "ITC Reversal A/c",
-        "amount": "1800.00",
-    }
-    assert rev_act["preview"]["credits"] == ledger_row["credits"] == [
-        {"account": "Input CGST A/c", "amount": "900.00"},
-        {"account": "Input SGST A/c", "amount": "900.00"},
-    ]
+    assert (
+        rev_act["preview"]["debit"]
+        == ledger_row["debit"]
+        == {
+            "account": "ITC Reversal A/c",
+            "amount": "1800.00",
+        }
+    )
+    assert (
+        rev_act["preview"]["credits"]
+        == ledger_row["credits"]
+        == [
+            {"account": "Input CGST A/c", "amount": "900.00"},
+            {"account": "Input SGST A/c", "amount": "900.00"},
+        ]
+    )
     assert rev_act["preview"]["narration"] == (
         "ITC reversal — duplicate entry INV101 (purchase_register.csv:7), INR 1800.00"
     )
