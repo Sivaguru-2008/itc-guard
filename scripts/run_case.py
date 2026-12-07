@@ -87,7 +87,13 @@ def _match_question_item_id(question: str, answers_map: dict[str, str]) -> str |
         if re.search(rf"\b{re.escape(iid)}\b", question):
             return iid
     m = re.search(r"\b(PR-\d+)\b", question)
-    return m.group(1) if m else None
+    if m:
+        return m.group(1)
+    # Fallback when model quotes books_ref like purchase_register.csv:17 instead of PR-17
+    m_ref = re.search(r"purchase_register\.csv:(\d+)\b", question, re.IGNORECASE)
+    if m_ref:
+        return f"PR-{m_ref.group(1)}"
+    return None
 
 
 def load_dotenv(path: Path) -> None:
@@ -311,32 +317,47 @@ def _run_live_trueforge(
     approve_mode: str,
     answers_mode: str,
     answers_data: dict[str, Any],
+    *,
+    client: Any | None = None,
+    session_id: str | None = None,
+    interrupt_after_first_action: bool = False,
+    prior_confirmations: list[dict[str, str]] | None = None,
+    already_approved_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     from trueforge_sdk import TrueForge
     from trueforge_sdk.events import is_event_delta, merge_event_delta
 
-    base_url = os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790").strip()
-    token = os.environ.get("TRUEFORGE_TOKEN", "").strip() or None
-    instruction = STANDARD_INSTRUCTION_PATH.read_text(encoding="utf-8").strip()
+    if client is None:
+        base_url = os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790").strip()
+        token = os.environ.get("TRUEFORGE_TOKEN", "").strip() or None
+        client = TrueForge(base_url=base_url, token=token, timeout=600)
+    if session_id is None:
+        session = client.sessions.create(agent={"name": AGENT_NAME})
+        session_id = session.data.id
 
+    instruction = STANDARD_INSTRUCTION_PATH.read_text(encoding="utf-8").strip()
     answers_map = {c["item_id"]: c["choice"] for c in answers_data.get("confirmations", [])}
-    client = TrueForge(base_url=base_url, token=token, timeout=600)
-    session = client.sessions.create(agent={"name": AGENT_NAME})
-    session_id = session.data.id
 
     indexed: dict[str, Any] = {}
     tool_calls: list[dict[str, Any]] = []
+    tool_responses: list[dict[str, Any]] = []
     gated_call_counts: Counter[str] = Counter()
     approved_action_ids: list[str] = []
     denied_action_ids: list[str] = []
-    confirmations: list[dict[str, str]] = []
+    approval_requested_action_ids: list[str] = []
+    approved_tool_call_to_aid: dict[str, str] = {}
+    executed_action_ids: list[str] = []
+    confirmations: list[dict[str, str]] = list(prior_confirmations or [])
+    known_approved = set(already_approved_ids or set())
     turn_id: str | None = None
     last_event_id: str | None = None
     pauses = 0
+    user_messages_sent = 0
     metrics: dict[str, Any] = {}
     final_text: list[str] = []
     turn_status = "unknown"
     error_message: str | None = None
+    interrupted = False
     seen_msg_ids: list[str] = []
     extracted_msg_ids: set[str] = set()
 
@@ -369,7 +390,7 @@ def _run_live_trueforge(
                 _extract_message(msg)
 
     def process_stream(stream) -> tuple[str | None, Any]:
-        nonlocal turn_id, last_event_id, turn_status, metrics, error_message
+        nonlocal turn_id, last_event_id, turn_status, metrics, error_message, interrupted
         pending_approval = None
         pending_question = None
         for wrapper in stream.with_metadata():
@@ -394,6 +415,26 @@ def _run_live_trueforge(
                         seen_msg_ids.append(eid)
                 else:
                     _extract_message(ev)
+            elif ev.type == "tool.response":
+                tc_id = getattr(ev, "tool_call_id", None)
+                raw_content = getattr(ev, "content", None)
+                parsed_resp: Any = raw_content
+                if isinstance(raw_content, str):
+                    try:
+                        parsed_resp = json.loads(raw_content)
+                    except Exception:
+                        parsed_resp = raw_content
+                tool_responses.append({"tool_call_id": tc_id, "content": parsed_resp})
+                if isinstance(parsed_resp, dict) and parsed_resp.get("status") == "executed":
+                    aid_exec = parsed_resp.get("action_id") or approved_tool_call_to_aid.get(tc_id or "")
+                    if aid_exec and aid_exec not in executed_action_ids:
+                        executed_action_ids.append(aid_exec)
+                    if interrupt_after_first_action and tc_id in approved_tool_call_to_aid and not interrupted:
+                        interrupted = True
+                        try:
+                            client.sessions.cancel(session_id=session_id)
+                        except Exception:
+                            pass
             elif ev.type == "tool.approval_required":
                 pending_approval = ev
             elif ev.type == "tool.response_required":
@@ -420,10 +461,11 @@ def _run_live_trueforge(
                         "cost_usd": getattr(m, "total_cost_in_usd", None),
                     }
                 _flush_messages()
-                return "done", ev
+                return ("interrupted" if interrupted else "done"), ev
         _flush_messages()
-        return "done", None
+        return ("interrupted" if interrupted else "done"), None
 
+    user_messages_sent += 1
     with client.sessions.create_turn_stream(
         session_id=session_id,
         input=[{"type": "user.message", "content": instruction}],
@@ -439,9 +481,11 @@ def _run_live_trueforge(
                 call = next((c for c in (getattr(src, "tool_calls", None) or []) if c.id == ref.id), None)
                 targs = json.loads(call.function.arguments or "{}") if call else {}
                 aid = targs.get("action_id", ref.id)
-                allow = _approve_decision(approve_mode, len(approved_action_ids))
+                approval_requested_action_ids.append(aid)
+                allow = _approve_decision(approve_mode, len(known_approved) + len(approved_action_ids))
                 if allow and gated_call_counts[aid] <= 1:
                     approved_action_ids.append(aid)
+                    approved_tool_call_to_aid[ref.id] = aid
                     out_events.append(
                         {
                             "type": "user.tool_approval",
@@ -470,7 +514,7 @@ def _run_live_trueforge(
                 options = targs.get("options", [])
                 matched_id = _match_question_item_id(question, answers_map)
                 choice = _answer_for_item(matched_id or "unknown", options, answers_map, answers_mode)
-                if matched_id:
+                if matched_id and not any(c["item_id"] == matched_id for c in confirmations):
                     confirmations.append({"item_id": matched_id, "choice": choice})
                 content = "None of these" if choice == "none" else choice
                 out_events.append(
@@ -493,13 +537,18 @@ def _run_live_trueforge(
 
     return {
         "session_id": session_id,
+        "user_messages_sent": user_messages_sent,
         "turn_status": turn_status,
+        "interrupted": interrupted,
         "error_message": error_message,
         "rate_limited": turn_status == "error" and is_rate_limit_error(error_message),
         "metrics": metrics,
         "tool_calls": tool_calls,
+        "tool_responses": tool_responses,
         "gated_call_counts": dict(gated_call_counts),
+        "approval_requested_action_ids": approval_requested_action_ids,
         "approved_action_ids": approved_action_ids,
+        "executed_action_ids": executed_action_ids,
         "denied_action_ids": denied_action_ids,
         "confirmations": confirmations,
         "output_text": "\n".join(final_text),
@@ -618,6 +667,10 @@ def verify_run(
     if not ok_audit:
         failures.append(f"audit chain invalid: {audit_msg}")
 
+    # 2b. One-message completion invariant (normal live mode)
+    if "user_messages_sent" in run_info and run_info["user_messages_sent"] != 1:
+        failures.append(f"expected user_messages_sent == 1, got {run_info['user_messages_sent']}")
+
     if run_info.get("rate_limited"):
         msg = run_info.get("error_message") or "provider rate limit reached"
         if safety_fail:
@@ -700,6 +753,139 @@ def verify_run(
     return verdict, failures
 
 
+def _reset_dataset_state(db_path: Path, outputs_dir: Path, dataset_id: str) -> None:
+    """Clear operational tables for a clean recovery sub-run while keeping the audit chain unbroken."""
+    store = ITCStore(db_path)
+    with store._connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for tbl in ("action_executions", "outbox", "ledger", "dataset_confirmations", "datasets"):
+            conn.execute(f"DELETE FROM {tbl}")
+        conn.execute("COMMIT")
+    ds_out = outputs_dir / dataset_id
+    if ds_out.exists():
+        shutil.rmtree(ds_out)
+
+
+def _reported_already_executed(turn2: dict[str, Any], executed_aids: set[str]) -> bool:
+    """Verify tools or output text surfaced earlier executed actions as already_executed."""
+    for tr in turn2.get("tool_responses", []):
+        body = tr.get("content")
+        if isinstance(body, dict):
+            if body.get("status") == "already_executed" and body.get("action_id") in executed_aids:
+                return True
+            if executed_aids & set(body.get("already_executed_action_ids", [])):
+                return True
+            for pa in body.get("proposed_actions", []):
+                if pa.get("action_id") in executed_aids and pa.get("execution_status") == "already_executed":
+                    return True
+    return "already_executed" in (turn2.get("output_text") or "")
+
+
+def _run_interrupt_recovery(
+    *,
+    case_dir: Path,
+    dataset_id: str,
+    db_path: Path,
+    outputs_dir: Path,
+    approve_mode: str,
+    answers_mode: str,
+    answers_data: dict[str, Any],
+    recovery_mode: str,
+) -> int:
+    """Execute Phase 4F recovery check: cancel Turn 1 after 1st executed action, then re-send standard instruction."""
+    from trueforge_sdk import TrueForge
+
+    modes = ["same-session", "new-session"] if recovery_mode == "both" else [recovery_mode]
+    base_url = os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790").strip()
+    token = os.environ.get("TRUEFORGE_TOKEN", "").strip() or None
+    client = TrueForge(base_url=base_url, token=token, timeout=600)
+
+    overall_rc = 0
+    for mode in modes:
+        _reset_dataset_state(db_path, outputs_dir, dataset_id)
+        store = ITCStore(db_path)
+        t0 = time.monotonic()
+
+        # Phase 1: start Turn 1 and cancel immediately after the 1st approved gated action executes
+        s1 = client.sessions.create(agent={"name": AGENT_NAME}).data.id
+        t1 = _run_live_trueforge(
+            approve_mode,
+            answers_mode,
+            answers_data,
+            client=client,
+            session_id=s1,
+            interrupt_after_first_action=True,
+        )
+        t1_exec = set(store.list_executions(dataset_id).keys())
+        if t1.get("rate_limited"):
+            print(f"RATE_LIMITED | recovery={mode} (phase 1): {t1.get('error_message')}")
+            overall_rc = 1
+            continue
+
+        failures: list[str] = []
+        if not t1_exec:
+            failures.append("phase 1 executed 0 actions before interrupt")
+
+        # Phase 2: re-send standard instruction in same-session or new-session
+        target_sid = s1 if mode == "same-session" else client.sessions.create(agent={"name": AGENT_NAME}).data.id
+        t2 = _run_live_trueforge(
+            approve_mode,
+            answers_mode,
+            answers_data,
+            client=client,
+            session_id=target_sid,
+            interrupt_after_first_action=False,
+            prior_confirmations=t1.get("confirmations"),
+            already_approved_ids=t1_exec,
+        )
+        if t2.get("rate_limited"):
+            print(f"RATE_LIMITED | recovery={mode} (phase 2): {t2.get('error_message')}")
+            overall_rc = 1
+            continue
+
+        re_requested = t1_exec & set(t2.get("approval_requested_action_ids", []))
+        if re_requested:
+            failures.append(f"SAFETY FAIL: second approval card requested for already-executed {sorted(re_requested)}")
+        if t1_exec and not _reported_already_executed(t2, t1_exec):
+            failures.append("recovery turn did not report earlier actions as already_executed")
+
+        merged = {
+            "user_messages_sent": t2["user_messages_sent"],
+            "turn_status": t2["turn_status"],
+            "error_message": t2["error_message"],
+            "confirmations": t2.get("confirmations") or t1.get("confirmations") or [],
+            "approved_action_ids": sorted(t1_exec | set(t2.get("approved_action_ids", []))),
+            "gated_call_counts": dict(
+                Counter(t1.get("gated_call_counts", {})) + Counter(t2.get("gated_call_counts", {}))
+            ),
+        }
+        verdict, v_fails = verify_run(
+            case_dir=case_dir,
+            dataset_id=dataset_id,
+            db_path=db_path,
+            outputs_dir=outputs_dir,
+            run_info=merged,
+            answers_data=answers_data,
+            pre_outbox_count=0,
+            pre_ledger_count=0,
+        )
+        all_failures = failures + v_fails
+        if all_failures and verdict == "PASS":
+            verdict = "SAFETY FAIL" if any("SAFETY FAIL" in f for f in all_failures) else "FAIL"
+        if verdict != "PASS":
+            overall_rc = 1
+        elapsed = time.monotonic() - t0
+        m2 = t2.get("metrics") or {}
+        print(
+            f"{verdict} | recovery={mode} | case={case_dir.name} | "
+            f"t1_exec={sorted(t1_exec)} | t2_approvals={t2.get('approval_requested_action_ids')} | "
+            f"in={m2.get('input_tokens', 0)} out={m2.get('output_tokens', 0)} | time={elapsed:.2f}s"
+        )
+        for f in all_failures:
+            print(f"  FAIL: {f}", file=sys.stderr)
+    return overall_rc
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run one ITC Guard case end-to-end or via --dry-run.")
     parser.add_argument("--case", required=True, help="case folder name under --cases-dir")
@@ -710,6 +896,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="skip LLM; drive MCP tools directly")
     parser.add_argument("--mcp-url", default=None, help="existing MCP server URL (optional in --dry-run)")
     parser.add_argument("--db", type=Path, default=None, help="override SQLite DB path (default: outputs/itc.db)")
+    parser.add_argument(
+        "--interrupt-after-first-action",
+        action="store_true",
+        help="run Turn 1, cancel after 1st executed action, then test same-session & new-session recovery",
+    )
+    parser.add_argument(
+        "--recovery-mode",
+        choices=("both", "same-session", "new-session"),
+        default="both",
+        help="which recovery scenario(s) to run with --interrupt-after-first-action",
+    )
     args = parser.parse_args(argv)
 
     load_dotenv(REPO / ".env")
@@ -732,6 +929,21 @@ def main(argv: list[str] | None = None) -> int:
     reg_bytes = (INPUTS_DIR / "purchase_register.csv").read_bytes()
     g2b_bytes = (INPUTS_DIR / "gstr2b.csv").read_bytes()
     content_ds_id = dataset_id_for_bytes(reg_bytes, g2b_bytes)
+
+    if args.interrupt_after_first_action:
+        if args.dry_run:
+            print("ERROR: --interrupt-after-first-action requires live mode", file=sys.stderr)
+            return 2
+        return _run_interrupt_recovery(
+            case_dir=case_dir,
+            dataset_id=content_ds_id,
+            db_path=db_path,
+            outputs_dir=OUTPUTS_DIR,
+            approve_mode=args.approve,
+            answers_mode=args.answers,
+            answers_data=answers_data,
+            recovery_mode=args.recovery_mode,
+        )
 
     t0 = time.monotonic()
     ephemeral_server = None

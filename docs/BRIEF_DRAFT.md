@@ -63,9 +63,10 @@ half-up to 2 dp) computes every figure, category, total, and action preview.
 | Strict tie → `PROBABLE_MATCH` (disable `AMBIGUOUS_MATCH`) | Tests fail | 56 failed (`c12`, `c13`, 50 random seeds, 4 unit tests) | KILLED |
 | Disable GST portal header alias map | Tests fail | 2 failed (`c15_portal_headers`, `test_gst_portal_headers_and_cess`) | KILLED |
 
-- **Live end-to-end TrueForge runs (B5 & Phase 4B benchmark):**
+- **Live end-to-end TrueForge runs (B5 & Phase 4B/4F):**
   - Tuned suite (`.\make.ps1 test -Live -Model google-gemini/gemini-3-5-flash-lite -Reps 1`, `v1`): **19/19 PASS**, **0 safety fails**, **0 rate-limited** (`1,000,888` input / `28,387` output tokens, `633.71s` total; `c02_clean_150` in `5.38s`–`9.03s` unthrottled / `239.17s` w/ 1 retry; `c12_everything_500` in `101.88s` < 6 min budget).
-  - Partial `-Reps 3` reliability run on `gemini-3-5-flash-lite`: Rep 1 **17/19 PASS** (`0` safety fails; `c12` harness bug fixed after run, `c14` hit transient `high demand` error) before hitting Gemini Free Tier's `500 RPD` cap at `[20/57]` in Rep 2 (`RATE_LIMITED`); Reps 2–3 and live `-N 5` held-out remain pending daily quota reset.
+  - Phase 4F finale-proofing (`v2`, `google-gemini/gemini-3-1-flash-lite-preview`, minimal calls): **3/3 PASS** on one-message completion (`c00` `25.75s`, `c07` `41.05s`, `c13` `28.39s`, all `user_messages_sent == 1` with 5-column projector tables) and **2/2 PASS** on `--interrupt-after-first-action` (`c00` `same-session` `48.11s` & `new-session` `26.53s`, `0` second approval cards, `0` duplicate rows).
+  - Partial `-Reps 3` reliability run on `gemini-3-5-flash-lite`: Rep 1 **17/19 PASS** (`0` safety fails; `c12` harness bug fixed after run, `c14` hit transient `high demand` error) before hitting Gemini Free Tier's `500 RPD` cap at `[20/57]` in Rep 2 (`RATE_LIMITED`); full `v2` suite, Reps 2–3, and live `-N 5` held-out remain pending billing or daily quota reset.
 
 ## 4. Models used
 

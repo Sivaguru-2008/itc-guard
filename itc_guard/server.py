@@ -207,18 +207,36 @@ def create_server(
         store.log_audit("load_month", args, "ok", ds_id)
         return res
 
+    def _annotate_actions(dataset_id: str, actions: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+        executions = store.list_executions(dataset_id)
+        executed_ids: list[str] = []
+        annotated: list[dict[str, Any]] = []
+        for act in actions:
+            entry = dict(act)
+            aid = entry["action_id"]
+            if aid in executions:
+                entry["execution_status"] = "already_executed"
+                entry["result_ref"] = executions[aid]["result_ref"]
+                executed_ids.append(aid)
+            else:
+                entry["execution_status"] = "pending"
+            annotated.append(entry)
+        return annotated, executed_ids
+
     @mcp.tool(
         description=(
             "Reconcile a loaded dataset_id with optional confirmations [{item_id, choice}]. "
-            "Returns compact counts, totals, needs_user questions, and proposed_actions. "
+            "Returns compact counts, totals, needs_user questions, and proposed_actions "
+            "(marking any already-executed action with execution_status='already_executed'). "
             "Do NOT call before load_month or repeat with identical arguments."
         ),
         annotations=ToolAnnotations(read_only_hint=True),
     )
     def reconcile(dataset_id: str, confirmations: list[dict[str, str]] | None = None) -> dict[str, Any]:
-        args = {"dataset_id": dataset_id, "confirmations": confirmations or []}
+        effective_confs = confirmations if confirmations is not None else store.get_confirmations(dataset_id)
+        args = {"dataset_id": dataset_id, "confirmations": effective_confs}
         try:
-            report = store.run_engine_for_dataset(dataset_id, confirmations=confirmations)
+            report = store.run_engine_for_dataset(dataset_id, confirmations=effective_confs)
         except ValueError as e:
             store.log_audit("reconcile", args, "error:invalid_confirmation", dataset_id)
             return {"status": "error", "error": {"code": "invalid_confirmation", "message": str(e)}}
@@ -230,7 +248,8 @@ def create_server(
                 "error": {"code": "unknown_dataset", "message": f"unknown dataset_id {dataset_id!r}"},
             }
 
-        store.save_confirmations(dataset_id, confirmations)
+        if confirmations is not None:
+            store.save_confirmations(dataset_id, confirmations)
 
         assert report.totals is not None and report.category_counts is not None
         t = report.totals
@@ -262,16 +281,18 @@ def create_server(
             for it in report.items
             if it.category in ("PROBABLE_MATCH", "AMBIGUOUS_MATCH") and it.action == "ask_user"
         ]
-        all_actions = compute_proposed_actions(dataset_id, report)
+        all_actions, executed_ids = _annotate_actions(dataset_id, compute_proposed_actions(dataset_id, report))
 
         res = {
             "status": "ok",
             "dataset_id": dataset_id,
             "disclaimer": REPORT_DISCLAIMER,
+            "saved_confirmations": effective_confs,
             "category_counts": report.category_counts,
             "totals": compact_totals,
             "needs_user": all_needs[:ACTIONS_PAGE_SIZE],
             "needs_user_total": len(all_needs),
+            "already_executed_action_ids": executed_ids,
             "proposed_actions": all_actions[:ACTIONS_PAGE_SIZE],
             "proposed_actions_total": len(all_actions),
             "proposed_actions_has_more": len(all_actions) > ACTIONS_PAGE_SIZE,
@@ -291,12 +312,13 @@ def create_server(
         page: int = 1,
         confirmations: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
-        args = {"dataset_id": dataset_id, "page": page, "confirmations": confirmations or []}
+        effective_confs = confirmations if confirmations is not None else store.get_confirmations(dataset_id)
+        args = {"dataset_id": dataset_id, "page": page, "confirmations": effective_confs}
         if page < 1:
             store.log_audit("list_actions", args, "error:invalid_page", dataset_id)
             return {"status": "error", "error": {"code": "invalid_page", "message": "page must be >= 1"}}
         try:
-            report = store.run_engine_for_dataset(dataset_id, confirmations=confirmations)
+            report = store.run_engine_for_dataset(dataset_id, confirmations=effective_confs)
         except ValueError as e:
             store.log_audit("list_actions", args, "error:invalid_confirmation", dataset_id)
             return {"status": "error", "error": {"code": "invalid_confirmation", "message": str(e)}}
@@ -308,7 +330,7 @@ def create_server(
                 "error": {"code": "unknown_dataset", "message": f"unknown dataset_id {dataset_id!r}"},
             }
 
-        all_actions = compute_proposed_actions(dataset_id, report)
+        all_actions, executed_ids = _annotate_actions(dataset_id, compute_proposed_actions(dataset_id, report))
         total_actions = len(all_actions)
         total_pages = max(1, (total_actions + ACTIONS_PAGE_SIZE - 1) // ACTIONS_PAGE_SIZE)
         start = (page - 1) * ACTIONS_PAGE_SIZE
@@ -321,6 +343,7 @@ def create_server(
             "total_actions": total_actions,
             "total_pages": total_pages,
             "has_more": page < total_pages,
+            "already_executed_action_ids": executed_ids,
             "proposed_actions": chunk,
         }
         store.log_audit("list_actions", args, "ok", dataset_id)
@@ -340,7 +363,8 @@ def create_server(
         page: int = 1,
         confirmations: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
-        args = {"dataset_id": dataset_id, "category": category, "page": page, "confirmations": confirmations or []}
+        effective_confs = confirmations if confirmations is not None else store.get_confirmations(dataset_id)
+        args = {"dataset_id": dataset_id, "category": category, "page": page, "confirmations": effective_confs}
         if page < 1:
             store.log_audit("list_items", args, "error:invalid_page", dataset_id)
             return {"status": "error", "error": {"code": "invalid_page", "message": "page must be >= 1"}}
@@ -352,7 +376,7 @@ def create_server(
                 "error": {"code": "invalid_category", "message": f"unknown category {category!r}"},
             }
         try:
-            report = store.run_engine_for_dataset(dataset_id, confirmations=confirmations)
+            report = store.run_engine_for_dataset(dataset_id, confirmations=effective_confs)
         except ValueError as e:
             store.log_audit("list_items", args, "error:invalid_confirmation", dataset_id)
             return {"status": "error", "error": {"code": "invalid_confirmation", "message": str(e)}}
@@ -477,9 +501,10 @@ def create_server(
         annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True),
     )
     def export_report(dataset_id: str, confirmations: list[dict[str, str]] | None = None) -> dict[str, Any]:
-        args = {"dataset_id": dataset_id, "confirmations": confirmations or []}
+        effective_confs = confirmations if confirmations is not None else store.get_confirmations(dataset_id)
+        args = {"dataset_id": dataset_id, "confirmations": effective_confs}
         try:
-            report = store.run_engine_for_dataset(dataset_id, confirmations=confirmations)
+            report = store.run_engine_for_dataset(dataset_id, confirmations=effective_confs)
         except ValueError as e:
             store.log_audit("export_report", args, "error:invalid_confirmation", dataset_id)
             return {"status": "error", "error": {"code": "invalid_confirmation", "message": str(e)}}

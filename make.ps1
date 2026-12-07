@@ -9,7 +9,7 @@
   e2e    run scripts/run_case.py --case <case> (forwards any extra flags, e.g. --dry-run, --approve none)
 #>
 param(
-    [Parameter(Position = 0)][ValidateSet("unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer")][string]$Target = "unit",
+    [Parameter(Position = 0)][ValidateSet("unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer", "preflight")][string]$Target = "unit",
     [Parameter(Position = 1)][string]$Case = "",
     [switch]$Live,
     [string]$Model = "",
@@ -119,6 +119,13 @@ switch ($Target) {
         Push-Location $Root
         try {
             & $Py -m streamlit run viewer\app.py
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
+    }
+    "preflight" {
+        Push-Location $Root
+        try {
+            & $Py scripts\preflight.py @Rest
             exit $LASTEXITCODE
         } finally { Pop-Location }
     }

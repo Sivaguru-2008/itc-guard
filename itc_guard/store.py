@@ -581,3 +581,20 @@ class ITCStore:
             entry["debit"] = {"account": entry["debit_account"], "amount": entry["amount"]}
             result.append(entry)
         return result
+
+    def list_executions(self, dataset_id: str) -> dict[str, dict[str, Any]]:
+        """Map executed action_id -> {status, result_ref, kind, created_at} for a dataset."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT action_id, kind, status, result_ref, created_at FROM action_executions WHERE dataset_id = ?",
+                (dataset_id,),
+            ).fetchall()
+        return {
+            row["action_id"]: {
+                "status": row["status"],
+                "result_ref": row["result_ref"],
+                "kind": row["kind"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        }

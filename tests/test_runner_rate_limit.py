@@ -45,3 +45,4 @@ def test_is_daily_quota_error_and_item_id_word_boundary():
     assert _match_question_item_id("Ambiguous match for item PR-407 (tax 123)", answers) == "PR-407"
     assert _match_question_item_id("Ambiguous match for item PR-40 (tax 123)", answers) == "PR-40"
     assert _match_question_item_id("Probable match PR-501", {}) == "PR-501"
+    assert _match_question_item_id("Is purchase_register.csv:17 a match for gstr2b.csv:15?", {}) == "PR-17"

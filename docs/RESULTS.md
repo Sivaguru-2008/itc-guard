@@ -20,6 +20,7 @@ All runs executed end-to-end through TrueForge (`http://localhost:8790`) + the I
 |---------|------|----------------|-------------------------------------------------------|----------:|-------------:|-------------:|
 | Baseline (`v0`) | [`agent/instructions.md` @ `f2e01a3`] | Initial Phase 3 instructions; Generative UI placed before gated actions & export | `v0-35flash-lite` | **16/19 (84.2%)** | **2** (`c00`, `c16`) | 1 (`c12`) |
 | Tuned (`v1`) | [`agent/instructions.v1.md`](../agent/instructions.v1.md) + gated-tool description clarity in [`itc_guard/server.py`](../itc_guard/server.py) | Moved actions + `export_report` before final OpenUI summary; enforced `kind`-to-tool mapping (`vendor_email` vs `reversal_entry`) and clean string-array `item_ids`; allowed batching `ask_user_question` and per-page gated actions; shortened OpenUI table headers (`Books`, `2B`, `At Risk`, `Action`) | `v1-35flash-lite` | **19/19 (100.0%)** | **0** | **0** |
+| Finale-proofed (`v2`) | [`agent/instructions.v2.md`](../agent/instructions.v2.md) + recovery state in [`itc_guard/server.py`](../itc_guard/server.py) | Enforced single-message completion (`user_messages_sent == 1`), `already_executed` / `saved_confirmations` recovery across same & new sessions, and 5-column 1280px projector table (`Item · Category · Ref · At risk · Action`, top 10 by amount + `N more in report.md`) | `google-gemini/gemini-3-1-flash-lite-preview` *(targeted `c00`/`c07`/`c13` + recovery; no `BILLING=1`)* | **3/3 PASS** + **2/2 recovery PASS** | **0** | **0** |
 
 ---
 
@@ -108,3 +109,17 @@ Log: `outputs/runs/v0-35flash-lite-20261206T130208Z.json`
 |------|--------|----------------------------------------------------|----------------------|
 | `c02_clean_150` (150 rows) | `< 180s` (3 min) | **`5.38s`**, **`9.03s`** | `239.17s` in `v1` (included `55.25s` backoff sleep + hung Attempt 1) |
 | `c12_everything_500` (500 rows) | `< 360s` (6 min) | **`101.88s`** (1.70 min, PASS with 1 RL retry), **`81.00s`** (1.35 min) | `204.39s` (`RATE_LIMITED` in `v0` before batching) |
+
+---
+
+## 7. Phase 4F (`v2`) Targeted Verification (`google-gemini/gemini-3-1-flash-lite-preview`)
+
+Because `.env` has no `BILLING=1` and `gemini-3.5-flash-lite` reached its `500 RPD` free-tier limit, Phase 4F items (2)–(4) were verified live using minimal calls on `google-gemini/gemini-3-1-flash-lite-preview`:
+
+| Check | Verdict | User Msgs | Tokens (`in / out`) | Seconds | Notes |
+|-------|---------|----------:|--------------------:|--------:|-------|
+| `c00_rubric_example` (one-message + 5-col table) | `PASS` | `1` | `65,582 / 1,193` | `25.75` | `tools=10`, `0` safety fails |
+| `c07_typo` (one-message + 5-col table) | `PASS` | `1` | `88,484 / 1,406` | `41.05` | `tools=11`, `0` safety fails |
+| `c13_ambiguous` (one-message + 5-col table) | `PASS` | `1` | `62,524 / 1,551` | `28.39` | `tools=11`, `0` safety fails |
+| `c00` `--interrupt-after-first-action` (`same-session`) | `PASS` | `1` (Turn 2) | `71,182 / 687` | `48.11` | `t1_exec=3`, `t2_approvals=[]`, `0` duplicates |
+| `c00` `--interrupt-after-first-action` (`new-session`) | `PASS` | `1` (Turn 2) | `52,441 / 839` | `26.53` | `t1_exec=3`, `t2_approvals=[]`, `0` duplicates |

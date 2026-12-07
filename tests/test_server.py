@@ -644,3 +644,39 @@ def test_list_actions_paging_over_30_actions(mcp_env):
 
     ids_all = [a["action_id"] for a in rec["proposed_actions"]] + [a["action_id"] for a in p2["proposed_actions"]]
     assert len(ids_all) == 35 and len(set(ids_all)) == 35
+
+
+def test_recovery_reports_already_executed_and_saved_confirmations(mcp_env):
+    """Phase 4F: fresh reconcile() after partial execution surfaces saved confirmations and already_executed."""
+    _copy_case("c00_rubric_example", mcp_env["inputs"])
+    url = mcp_env["url"]
+    ds_id = call_tool(url, "load_month", {"register_file": "purchase_register.csv", "gstr2b_file": "gstr2b.csv"})[
+        "dataset_id"
+    ]
+    rec1 = call_tool(
+        url, "reconcile", {"dataset_id": ds_id, "confirmations": [{"item_id": "PR-6", "choice": "gstr2b.csv:4"}]}
+    )
+    first_act = rec1["proposed_actions"][0]
+    assert first_act["execution_status"] == "pending"
+
+    res = call_tool(
+        url,
+        "send_vendor_email",
+        {
+            "dataset_id": ds_id,
+            "action_id": first_act["action_id"],
+            "gstin": first_act["gstin"],
+            "item_ids": first_act["item_ids"],
+            "amount_at_risk": first_act["amount_at_risk"],
+        },
+    )
+    assert res["status"] == "executed"
+
+    # Simulated recovery in a fresh session calling reconcile(dataset_id) without confirmations
+    rec2 = call_tool(url, "reconcile", {"dataset_id": ds_id})
+    assert rec2["saved_confirmations"] == [{"item_id": "PR-6", "choice": "gstr2b.csv:4"}]
+    assert rec2["needs_user"] == []
+    assert rec2["already_executed_action_ids"] == [first_act["action_id"]]
+    statuses = {a["action_id"]: a["execution_status"] for a in rec2["proposed_actions"]}
+    assert statuses[first_act["action_id"]] == "already_executed"
+    assert sum(1 for v in statuses.values() if v == "pending") == len(rec1["proposed_actions"]) - 1
