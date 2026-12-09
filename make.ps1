@@ -15,6 +15,7 @@ param(
     [string]$Model = "",
     [int]$Reps = 1,
     [int]$N = 5,
+    [double]$BudgetUsd = 0,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
 )
 
@@ -98,6 +99,7 @@ switch ($Target) {
         $argv = @("scripts\run_suite.py", "--reps", "$Reps")
         if ($Live) { $argv += "--live" }
         if ($Model) { $argv += @("--model", $Model) }
+        if ($BudgetUsd -gt 0) { $argv += @("--budget-usd", "$BudgetUsd") }
         if ($Rest.Count -gt 0) { $argv += $Rest }
         Push-Location $Root
         try {
@@ -109,6 +111,7 @@ switch ($Target) {
         $argv = @("scripts\run_heldout.py", "--count", "$N")
         if ($Live) { $argv += "--live" }
         if ($Model) { $argv += @("--model", $Model) }
+        if ($BudgetUsd -gt 0) { $argv += @("--budget-usd", "$BudgetUsd") }
         Push-Location $Root
         try {
             & $Py @argv

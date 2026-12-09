@@ -1,0 +1,11 @@
+{
+  "_comment": "Models exposed in TrueForge through the custom provider 'tfy-gateway' (scripts/register_gateway.py). name = TrueForge model name (lowercase, hyphens only); model_id = TrueFoundry gateway id; prices in docs/PRICES.md. create_or_update is a full replace, so every model the agent may use must stay listed here.",
+  "provider_name": "tfy-gateway",
+  "models": [
+    {"name": "claude-haiku-4-5", "model_id": "tfy-managed/claude-haiku-4-5-20251001", "context_length": 200000, "max_output_tokens": 16384},
+    {"name": "openai-gpt-oss-20b", "model_id": "tfy-managed/openai-gpt-oss-20b", "context_length": 131072, "max_output_tokens": 16384},
+    {"name": "claude-haiku-5-5", "model_id": "tfy-managed/claude-haiku-5-5", "context_length": 1000000, "max_output_tokens": 16384},
+    {"name": "gpt-6-luna", "model_id": "tfy-managed/gpt-6-luna", "context_length": 1050000, "max_output_tokens": 16384},
+    {"name": "mimo-v2-6-flash", "model_id": "tfy-managed/mimo-v2.6-flash", "context_length": 1048576, "max_output_tokens": 16384}
+  ]
+}

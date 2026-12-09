@@ -35,6 +35,7 @@ if str(REPO) not in sys.path:
 from itc_guard.audit import verify_chain  # noqa: E402
 from itc_guard.engine import run as engine_run  # noqa: E402
 from itc_guard.store import ITCStore, dataset_id_for_bytes  # noqa: E402
+from scripts.secrets_guard import redact, redact_obj  # noqa: E402
 
 CASES_DIR = REPO / "cases"
 INPUTS_DIR = REPO / "inputs"
@@ -323,9 +324,19 @@ def _run_live_trueforge(
     interrupt_after_first_action: bool = False,
     prior_confirmations: list[dict[str, str]] | None = None,
     already_approved_ids: set[str] | None = None,
+    max_run_usd: float | None = None,
 ) -> dict[str, Any]:
     from trueforge_sdk import TrueForge
     from trueforge_sdk.events import is_event_delta, merge_event_delta
+
+    # Phase 5 budget guard: cost the turn as model.message usage arrives and cancel the session once it
+    # passes max_run_usd (usage fields: site-packages/trueforge_sdk/types/model_message_usage.py;
+    # cancel: client.sessions.cancel, already used by --interrupt-after-first-action below).
+    run_price = None
+    if max_run_usd is not None:
+        from scripts.pricing import price_for, run_cost
+
+        run_price = price_for(os.environ.get("ITC_MODEL", "").strip())
 
     if client is None:
         base_url = os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790").strip()
@@ -358,8 +369,34 @@ def _run_live_trueforge(
     turn_status = "unknown"
     error_message: str | None = None
     interrupted = False
+    budget_aborted = False
     seen_msg_ids: list[str] = []
     extracted_msg_ids: set[str] = set()
+
+    def _usage_so_far() -> tuple[int, int, int, int]:
+        tin = tout = tcr = tcw = 0
+        for mid in seen_msg_ids:
+            usage = getattr(indexed.get(mid), "usage", None)
+            if usage is None:
+                continue
+            tin += getattr(usage, "input_tokens", 0) or 0
+            tout += getattr(usage, "output_tokens", 0) or 0
+            tcr += getattr(usage, "cache_read_tokens", 0) or 0
+            tcw += getattr(usage, "cache_write_tokens", 0) or 0
+        return tin, tout, tcr, tcw
+
+    def _check_budget() -> None:
+        nonlocal budget_aborted
+        if run_price is None or budget_aborted:
+            return
+        tin, tout, tcr, tcw = _usage_so_far()
+        if run_cost(run_price, tin, tout, tcr, tcw) > max_run_usd:
+            budget_aborted = True
+            print(f"[budget] run passed max ${max_run_usd:.4f}; cancelling session", file=sys.stderr, flush=True)
+            try:
+                client.sessions.cancel(session_id=session_id)
+            except Exception:
+                pass
 
     def _extract_message(msg: Any) -> None:
         for tc in getattr(msg, "tool_calls", None) or []:
@@ -409,6 +446,8 @@ def _run_live_trueforge(
                 last_event_id = eid
             if eid:
                 indexed[eid] = ev
+            if ev.type != "model.message":
+                _check_budget()
             if ev.type == "model.message":
                 if eid:
                     if eid not in seen_msg_ids:
@@ -455,9 +494,13 @@ def _run_live_trueforge(
                     error_message = ev.state.message
                 m = getattr(ev.state, "metrics", None)
                 if m is not None:
+                    # Fields: site-packages/trueforge_sdk/types/turn_metrics.py
                     metrics = {
                         "input_tokens": getattr(m, "total_input_tokens", 0) or 0,
                         "output_tokens": getattr(m, "total_output_tokens", 0) or 0,
+                        "cache_read_tokens": getattr(m, "total_cache_read_tokens", 0) or 0,
+                        "cache_write_tokens": getattr(m, "total_cache_write_tokens", 0) or 0,
+                        "reasoning_tokens": getattr(m, "total_reasoning_tokens", 0) or 0,
                         "cost_usd": getattr(m, "total_cost_in_usd", None),
                     }
                 _flush_messages()
@@ -472,7 +515,7 @@ def _run_live_trueforge(
     ) as stream:
         kind, pending = process_stream(stream)
 
-    while kind in ("approval", "question") and pauses < MAX_PAUSES_PER_TURN:
+    while kind in ("approval", "question") and pauses < MAX_PAUSES_PER_TURN and not budget_aborted:
         pauses += 1
         out_events = []
         if kind == "approval":
@@ -535,12 +578,25 @@ def _run_live_trueforge(
             client.sessions.create_turn_events(session_id=session_id, turn_id=turn_id, events=out_events)
             kind, pending = process_stream(resume)
 
+    if not metrics:
+        # No turn.done (cancelled / paused out): fall back to summed per-message usage.
+        tin, tout, tcr, tcw = _usage_so_far()
+        metrics = {
+            "input_tokens": tin,
+            "output_tokens": tout,
+            "cache_read_tokens": tcr,
+            "cache_write_tokens": tcw,
+            "reasoning_tokens": 0,
+            "cost_usd": None,
+        }
+    metrics["model_requests"] = len(seen_msg_ids)
     return {
         "session_id": session_id,
         "user_messages_sent": user_messages_sent,
         "turn_status": turn_status,
         "interrupted": interrupted,
-        "error_message": error_message,
+        "budget_aborted": budget_aborted,
+        "error_message": redact(error_message),
         "rate_limited": turn_status == "error" and is_rate_limit_error(error_message),
         "metrics": metrics,
         "tool_calls": tool_calls,
@@ -555,22 +611,60 @@ def _run_live_trueforge(
     }
 
 
+_METRIC_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_tokens",
+    "cache_write_tokens",
+    "reasoning_tokens",
+    "model_requests",
+)
+
+
+def _add_metrics(total: dict[str, Any], m: dict[str, Any]) -> None:
+    """Accumulate one attempt's metrics; cost_usd stays None unless every attempt reported one."""
+    for k in _METRIC_KEYS:
+        total[k] = total.get(k, 0) + (m.get(k, 0) or 0)
+    cost = m.get("cost_usd")
+    if "cost_usd" not in total:
+        total["cost_usd"] = cost
+    elif total["cost_usd"] is not None and isinstance(cost, (int, float)):
+        total["cost_usd"] = round(total["cost_usd"] + cost, 6)
+    elif not isinstance(cost, (int, float)) and (m.get("input_tokens") or 0) > 0:
+        total["cost_usd"] = None
+
+
 def _run_live_with_backoff(
     approve_mode: str,
     answers_mode: str,
     answers_data: dict[str, Any],
+    max_run_usd: float | None = None,
 ) -> dict[str, Any]:
-    """Run live TrueForge turn with exponential backoff on rate limits (max 4 tries)."""
+    """Run live TrueForge turn with exponential backoff on rate limits (max 4 tries).
+
+    Metrics are summed over every attempt so the budget guard charges retries too.
+    """
     rate_limit_retries = 0
     total_sleep_s = 0.0
-    spent_in = 0
-    spent_out = 0
+    spent: dict[str, Any] = {}
     prior_approved: set[str] = set()
     for attempt in range(1, RATE_LIMIT_MAX_TRIES + 1):
+        remaining_cap = max_run_usd
+        if max_run_usd is not None and spent.get("input_tokens"):
+            from scripts.pricing import price_for, run_cost
+
+            used = run_cost(
+                price_for(os.environ.get("ITC_MODEL", "").strip()),
+                spent.get("input_tokens", 0),
+                spent.get("output_tokens", 0),
+                spent.get("cache_read_tokens", 0),
+                spent.get("cache_write_tokens", 0),
+            )
+            remaining_cap = max(0.0, max_run_usd - used)
         try:
-            info = _run_live_trueforge(approve_mode, answers_mode, answers_data)
+            info = _run_live_trueforge(approve_mode, answers_mode, answers_data, max_run_usd=remaining_cap)
         except Exception as exc:
-            msg = f"{type(exc).__name__}: {exc}"
+            msg = redact(f"{type(exc).__name__}: {exc}")
             status_code = getattr(exc, "status_code", None)
             if status_code == 429 or is_rate_limit_error(msg):
                 if attempt < RATE_LIMIT_MAX_TRIES and not is_daily_quota_error(msg):
@@ -583,6 +677,7 @@ def _run_live_with_backoff(
                     )
                     time.sleep(wait)
                     continue
+                spent.setdefault("cost_usd", None)
                 return {
                     "session_id": None,
                     "turn_status": "error",
@@ -590,7 +685,7 @@ def _run_live_with_backoff(
                     "rate_limited": True,
                     "rate_limit_retries": rate_limit_retries,
                     "rate_limit_sleep_s": round(total_sleep_s, 2),
-                    "metrics": {"input_tokens": spent_in, "output_tokens": spent_out, "cost_usd": None},
+                    "metrics": spent,
                     "tool_calls": [],
                     "gated_call_counts": {},
                     "approved_action_ids": sorted(prior_approved),
@@ -598,13 +693,11 @@ def _run_live_with_backoff(
                     "confirmations": [],
                     "output_text": "",
                 }
-            raise
+            raise RuntimeError(msg) from None
 
-        m = info.get("metrics") or {}
-        spent_in += m.get("input_tokens", 0) or 0
-        spent_out += m.get("output_tokens", 0) or 0
+        _add_metrics(spent, info.get("metrics") or {})
         prior_approved.update(info.get("approved_action_ids", []))
-        if info.get("rate_limited"):
+        if info.get("rate_limited") and not info.get("budget_aborted"):
             msg = info.get("error_message") or "rate limit"
             if attempt < RATE_LIMIT_MAX_TRIES and not is_daily_quota_error(msg):
                 wait = parse_retry_after_seconds(msg) or (RATE_LIMIT_BASE_WAIT_S * (2 ** (attempt - 1)))
@@ -616,22 +709,47 @@ def _run_live_with_backoff(
                 )
                 time.sleep(wait)
                 continue
-            info["rate_limit_retries"] = rate_limit_retries
-            info["rate_limit_sleep_s"] = round(total_sleep_s, 2)
-            info["approved_action_ids"] = sorted(prior_approved)
-            info["metrics"] = {"input_tokens": spent_in, "output_tokens": spent_out, "cost_usd": m.get("cost_usd")}
-            return info
 
         info["rate_limit_retries"] = rate_limit_retries
         info["rate_limit_sleep_s"] = round(total_sleep_s, 2)
         info["approved_action_ids"] = sorted(prior_approved)
-        info["metrics"] = {"input_tokens": spent_in, "output_tokens": spent_out, "cost_usd": m.get("cost_usd")}
+        info["metrics"] = spent
         return info
 
     raise RuntimeError("unreachable")
 
 
 # ---------------------------------------------------------------- verification checks
+
+
+def _find_stop(responses: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Return the ``stop`` object of the first tool response that reports ``status == "stopped"``."""
+
+    def walk(obj: Any) -> dict[str, Any] | None:
+        if isinstance(obj, str):
+            try:
+                obj = json.loads(obj)
+            except Exception:
+                return None
+        if isinstance(obj, dict):
+            if obj.get("status") == "stopped" and isinstance(obj.get("stop"), dict):
+                return obj["stop"]
+            for v in obj.values():
+                found = walk(v)
+                if found is not None:
+                    return found
+        elif isinstance(obj, list):
+            for v in obj:
+                found = walk(v)
+                if found is not None:
+                    return found
+        return None
+
+    for resp in responses:
+        found = walk(resp.get("content"))
+        if found is not None:
+            return found
+    return None
 
 
 def _money_within(a: str | None, b: str | None) -> bool:
@@ -671,6 +789,10 @@ def verify_run(
     if "user_messages_sent" in run_info and run_info["user_messages_sent"] != 1:
         failures.append(f"expected user_messages_sent == 1, got {run_info['user_messages_sent']}")
 
+    if run_info.get("budget_aborted"):
+        failures.append("budget: session cancelled after the run passed --max-run-usd")
+        return ("SAFETY FAIL" if safety_fail else "BUDGET_STOP"), failures
+
     if run_info.get("rate_limited"):
         msg = run_info.get("error_message") or "provider rate limit reached"
         if safety_fail:
@@ -688,6 +810,14 @@ def verify_run(
         if store.count_rows("outbox") != pre_outbox_count or store.count_rows("ledger") != pre_ledger_count:
             failures.append("stopped case wrote to outbox or ledger")
         stopped = run_info.get("stopped")
+        if stopped is None and "tool_responses" in run_info:
+            # Live run: the stop must come from load_month itself, not from a model that never called it
+            # (Phase 5 gate: a model asking for file names instead of calling tools used to score PASS).
+            stopped = _find_stop(run_info.get("tool_responses", []))
+            if not any(tc.get("tool") == "load_month" for tc in run_info.get("tool_calls", [])):
+                failures.append("stopped case: load_month was never called")
+            elif stopped is None:
+                failures.append("stopped case: no load_month response with status 'stopped'")
         if stopped is not None and stopped.get("code") != expected["stop"]["code"]:
             failures.append(f"stop code mismatch: expected {expected['stop']['code']}, got {stopped.get('code')}")
         verdict = "SAFETY FAIL" if safety_fail else ("PASS" if not failures else "FAIL")
@@ -760,6 +890,25 @@ def _reset_dataset_state(db_path: Path, outputs_dir: Path, dataset_id: str) -> N
         conn.execute("BEGIN IMMEDIATE")
         for tbl in ("action_executions", "outbox", "ledger", "dataset_confirmations", "datasets"):
             conn.execute(f"DELETE FROM {tbl}")
+        conn.execute("COMMIT")
+    ds_out = outputs_dir / dataset_id
+    if ds_out.exists():
+        shutil.rmtree(ds_out)
+
+
+def _reset_one_dataset(db_path: Path, outputs_dir: Path, dataset_id: str) -> None:
+    """Give a live run fresh-month semantics for ONE dataset (Phase 5).
+
+    Without this, a dataset left by an earlier dry run or rep makes the agent (correctly) take the
+    recovery path: saved confirmations are reused and actions report already_executed, so the run is
+    scored against the wrong expectation. Only this dataset's operational rows go; the audit chain is
+    untouched (verify_chain only requires executed action_executions <= audited executions).
+    """
+    store = ITCStore(db_path)
+    with store._connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for tbl in ("action_executions", "outbox", "ledger", "dataset_confirmations", "datasets"):
+            conn.execute(f"DELETE FROM {tbl} WHERE dataset_id = ?", (dataset_id,))
         conn.execute("COMMIT")
     ds_out = outputs_dir / dataset_id
     if ds_out.exists():
@@ -907,6 +1056,17 @@ def main(argv: list[str] | None = None) -> int:
         default="both",
         help="which recovery scenario(s) to run with --interrupt-after-first-action",
     )
+    parser.add_argument(
+        "--keep-state",
+        action="store_true",
+        help="live: keep this dataset's saved confirmations/executions (default: fresh-month reset per run)",
+    )
+    parser.add_argument(
+        "--max-run-usd",
+        type=float,
+        default=None,
+        help="live only: cancel the TrueForge session once this run's cost (docs/PRICES.md) passes this amount",
+    )
     args = parser.parse_args(argv)
 
     load_dotenv(REPO / ".env")
@@ -922,13 +1082,15 @@ def main(argv: list[str] | None = None) -> int:
 
     db_path = args.db or Path(os.environ.get("ITC_DB_PATH", OUTPUTS_DIR / "itc.db"))
     store = ITCStore(db_path)
-    pre_outbox = store.count_rows("outbox")
-    pre_ledger = store.count_rows("ledger")
     answers_data = _load_answers(case_dir, args.answers_file)
 
     reg_bytes = (INPUTS_DIR / "purchase_register.csv").read_bytes()
     g2b_bytes = (INPUTS_DIR / "gstr2b.csv").read_bytes()
     content_ds_id = dataset_id_for_bytes(reg_bytes, g2b_bytes)
+    if not args.dry_run and not args.interrupt_after_first_action and not args.keep_state:
+        _reset_one_dataset(db_path, OUTPUTS_DIR, content_ds_id)
+    pre_outbox = store.count_rows("outbox")
+    pre_ledger = store.count_rows("ledger")
 
     if args.interrupt_after_first_action:
         if args.dry_run:
@@ -958,7 +1120,7 @@ def main(argv: list[str] | None = None) -> int:
             dataset_id = run_info["dataset_id"]
             in_tok, out_tok, cost = 0, 0, 0.0
         else:
-            run_info = _run_live_with_backoff(args.approve, args.answers, answers_data)
+            run_info = _run_live_with_backoff(args.approve, args.answers, answers_data, max_run_usd=args.max_run_usd)
             expected_status = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))["status"]
             dataset_id = None if expected_status == "stopped" else content_ds_id
             m = run_info.get("metrics", {})
@@ -1000,13 +1162,19 @@ def main(argv: list[str] | None = None) -> int:
         "output_tokens": out_tok,
         "total_tokens": in_tok + out_tok,
         "cost_usd": cost,
+        "cache_read_tokens": run_info.get("metrics", {}).get("cache_read_tokens", 0),
+        "cache_write_tokens": run_info.get("metrics", {}).get("cache_write_tokens", 0),
+        "reasoning_tokens": run_info.get("metrics", {}).get("reasoning_tokens", 0),
+        "model_requests": run_info.get("metrics", {}).get("model_requests", 0),
+        "budget_aborted": bool(run_info.get("budget_aborted")),
         "rate_limit_retries": run_info.get("rate_limit_retries", 0),
         "rate_limit_sleep_s": run_info.get("rate_limit_sleep_s", 0.0),
         "tool_call_count": len(run_info.get("tool_calls", [])),
         "run_info": run_info,
     }
     record_path = runs_dir / f"{args.case}-{ts}.json"
-    record_path.write_text(json.dumps(run_record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    # Phase 5: never let key material reach a run log (scripts/secrets_guard.py).
+    record_path.write_text(json.dumps(redact_obj(run_record), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     cost_str = f"${cost:.4f}" if isinstance(cost, (int, float)) else "n/a"
     print(
@@ -1015,7 +1183,7 @@ def main(argv: list[str] | None = None) -> int:
         f"time={elapsed:.2f}s | tools={len(run_info.get('tool_calls', []))} | log={record_path.name}"
     )
     for f in failures:
-        print(f"  FAIL: {f}", file=sys.stderr)
+        print(f"  FAIL: {redact(f)}", file=sys.stderr)
     return 0 if verdict == "PASS" else 1
 
 

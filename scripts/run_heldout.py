@@ -36,7 +36,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-seed", type=int, default=90001, help="starting seed (must be >= 90000)")
     parser.add_argument("--live", action="store_true", help="run against live TrueForge agent")
     parser.add_argument("--model", default=None, help="override ITC_MODEL for live runs")
+    parser.add_argument(
+        "--budget-usd",
+        type=float,
+        default=None,
+        help="live: USD cap passed to run_suite.py (required with --live; see docs/PRICES.md)",
+    )
     args = parser.parse_args(argv)
+
+    if args.live and (args.budget_usd is None or args.budget_usd <= 0):
+        print("ERROR: --budget-usd is required for --live held-out runs (Phase 5 budget rule)", file=sys.stderr)
+        return 2
 
     if args.base_seed < 90000:
         print("ERROR: held-out seeds must be >= 90000", file=sys.stderr)
@@ -93,6 +103,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd.append("--live")
     if args.model:
         cmd += ["--model", args.model]
+    if args.budget_usd is not None:
+        cmd += ["--budget-usd", str(args.budget_usd)]
 
     proc = subprocess.run(cmd, cwd=REPO)
     return proc.returncode
