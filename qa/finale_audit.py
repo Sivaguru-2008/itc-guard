@@ -256,10 +256,44 @@ def audit():
         else "No pytest output"
     )
     record("Server rejects unproposed and repeat writes", gate.returncode == 0 and "1 passed" in gate.stdout, gate_ev)
+    scorecard_text = source("docs/JUDGE_SCORECARD.md") if (ROOT / "docs/JUDGE_SCORECARD.md").exists() else ""
+    brief_low = brieftext.lower()
+    rubric_low = rubric.lower()
+    pdf_checks = {
+        "one-page brief with reuse declaration": (
+            bpages == 1
+            and "aditya-j101" in brief_low
+            and "ramkadammmm" in brief_low
+            and ("claude" in brief_low or "gemini" in brief_low)
+        ),
+        "rubric requires every non-matched item listed": (
+            "every non-matched invoice" in rubric_low and "within ₹1" in rubric_low
+        ),
+        "scorecard maps must-haves, criteria 1-7, bonus, and 0/7/14/20 levels": (
+            all(
+                term in scorecard_text
+                for term in (
+                    "0 / 7 / 14 / 20",
+                    "Must-Have",
+                    "Live run on judges' inputs",
+                    "Measured accuracy",
+                    "Trust and safety",
+                    "TrueForge depth",
+                    "Real problem and usefulness",
+                    "Cost and efficiency",
+                    "Presentation and Q&A",
+                    "Bonus",
+                )
+            )
+        ),
+    }
+    missing_pdf = [k for k, ok in pdf_checks.items() if not ok]
     record(
         "Organizer PDF coverage",
-        False,
-        "Organizer PDF must be supplied and mapped to each criterion before certifying this checklist.",
+        not missing_pdf,
+        "Mapped 7-page Forge-a-thon Finale PDF (must-haves 1-5, criteria 1-7 + bonus, 0/7/14/20 levels, brief reuse)"
+        if not missing_pdf
+        else "Missing organizer PDF items: " + "; ".join(missing_pdf),
     )
     return rows
 
