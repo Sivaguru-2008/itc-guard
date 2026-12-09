@@ -1,0 +1,13 @@
+{
+ "status": "stopped",
+ "stop": {
+  "code": "missing_column",
+  "file": "purchase_register.csv",
+  "missing": [
+   "sgst"
+  ]
+ },
+ "items": [],
+ "totals": null,
+ "category_counts": null
+}

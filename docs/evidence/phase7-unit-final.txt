@@ -1,0 +1,4 @@
+471 passed in 73.71s (.\make.ps1 unit)
+13/13 PASS (.\make.ps1 qa-local, outputs/runs/qa-local-latest.md)
+423/423 PASS (qa.differential, docs/evidence/phase7-after.json)
+All checks passed! 56 files already formatted (.\make.ps1 lint)

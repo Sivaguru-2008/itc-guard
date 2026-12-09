@@ -82,7 +82,10 @@ def _days_apart(b: ParsedRow, g: ParsedRow) -> int:
 
 def _date_note(b: ParsedRow, g: ParsedRow) -> str:
     days = _days_apart(b, g)
-    return "" if days == 0 else f"; invoice dates {days} day{'s' if days != 1 else ''} apart"
+    note = "" if days == 0 else f"; invoice dates {days} day{'s' if days != 1 else ''} apart"
+    if (b.invoice_date.year, b.invoice_date.month) != (g.invoice_date.year, g.invoice_date.month):
+        note += "; dates span different months; both processed as supplied"
+    return note
 
 
 def _differences(b: ParsedRow, g: ParsedRow, only_over_one: bool) -> list[str]:
@@ -137,6 +140,8 @@ def _probable_candidate(b: ParsedRow, g: ParsedRow) -> int | None:
         return None
     if not all(within_one_rupee(x, y) for x, y in zip(b.amounts, g.amounts, strict=True)):
         return None
+    if b.invoice_no.isdigit() and g.invoice_no.isdigit() and b.invoice_no.lstrip("0") == g.invoice_no.lstrip("0"):
+        return 1
     distance = Levenshtein.distance(b.invoice_no, g.invoice_no, score_cutoff=MAX_EDIT_DISTANCE)
     return distance if 1 <= distance <= MAX_EDIT_DISTANCE else None
 
@@ -156,36 +161,68 @@ def classify(
     books_items: dict[int, Item] = {}  # books row -> item
     g_items: dict[int, Item] = {}  # 2B row -> item (only unmatched or invalid 2B rows get one)
 
-    # (a) validate. An invalid 2B row is out of matching (decision 7); a later valid copy of a 2B key
-    #     is INVALID_ROW "duplicate in 2B" (decision 6). Duplicates count among valid rows only (E8).
-    g_first: dict[tuple[str, str], ParsedRow] = {}
+    # (a) validate. An invalid 2B row is out of matching (decision 7); among valid 2B rows sharing a key
+    #     the first copy (earliest row) is used and every later copy is INVALID_ROW "duplicate in 2B"
+    #     (decision 6). Duplicates count among valid rows only (E8).
+    g_groups: dict[tuple[str, str], list[ParsedRow]] = {}
     for g in gstr2b:
         if not g.valid:
             g_items[g.row] = _item("INVALID_ROW", None, g, "; ".join(g.problems))
-        elif g.key in g_first:
-            g_items[g.row] = _item("INVALID_ROW", None, g, f"duplicate in 2B: repeats {g_first[g.key].ref}")
         else:
-            g_first[g.key] = g
+            g_groups.setdefault(g.key, []).append(g)
 
-    # (b) duplicates in books: the first valid copy goes on; each extra copy is at risk (rule 2, decision 14).
-    b_first: dict[tuple[str, str], ParsedRow] = {}
-    live_books: list[ParsedRow] = []
+    def _dup_primary_key(r: ParsedRow) -> int:
+        # First copy wins (AGENTS.md rule 2 and decision 6; RUBRIC.md "Duplicates").
+        return r.row
+
+    def _values_signature(r: ParsedRow) -> tuple:
+        return (r.taxable_value, r.igst, r.cgst, r.sgst, r.cess, r.invoice_date)
+
+    g_first: dict[tuple[str, str], ParsedRow] = {}
+    for key, group in g_groups.items():
+        primary = min(group, key=_dup_primary_key)
+        g_first[key] = primary
+        for g in group:
+            if g.row == primary.row:
+                continue
+            reason = f"duplicate in 2B: repeats {primary.ref}"
+            if _values_signature(g) != _values_signature(primary):
+                reason += (
+                    f"; conflicting values vs {primary.ref} (primary tax {primary.tax:.2f}, duplicate tax {g.tax:.2f})"
+                )
+            g_items[g.row] = _item("INVALID_ROW", None, g, reason)
+
+    # (b) duplicates in books: the first valid copy goes on; each extra copy is DUPLICATE_IN_BOOKS at risk
+    #     (rule 2, decision 14). Copies whose amounts differ say so in the reason.
+    b_groups: dict[tuple[str, str], list[ParsedRow]] = {}
     for b in books:
         if not b.valid:
             books_items[b.row] = _item("INVALID_ROW", b, None, "; ".join(b.problems))  # null taxes (E13)
-        elif b.key in b_first:
-            first = b_first[b.key]
-            if b.raw["invoice_no"] != first.raw["invoice_no"]:
+        else:
+            b_groups.setdefault(b.key, []).append(b)
+
+    b_first: dict[tuple[str, str], ParsedRow] = {}
+    live_books: list[ParsedRow] = []
+    for key, group in b_groups.items():
+        primary = min(group, key=_dup_primary_key)
+        b_first[key] = primary
+        live_books.append(primary)
+        for b in group:
+            if b.row == primary.row:
+                continue
+            if b.raw["invoice_no"] != primary.raw["invoice_no"]:
                 reason = (
-                    f"repeats {first.ref} (normalised {first.ref} -> {first.invoice_no}, "
+                    f"repeats {primary.ref} (normalised {primary.ref} -> {primary.invoice_no}, "
                     f"{b.ref} -> {b.invoice_no}; different raw invoice numbers normalise to same key)"
                 )
             else:
-                reason = f"repeats {first.ref} ({b.invoice_no})"
+                reason = f"repeats {primary.ref} ({b.invoice_no})"
+            if _values_signature(b) != _values_signature(primary):
+                reason += (
+                    f"; conflicting values vs {primary.ref} (primary tax {primary.tax:.2f}, duplicate tax {b.tax:.2f})"
+                )
             books_items[b.row] = _item("DUPLICATE_IN_BOOKS", b, None, reason, books_tax=b.tax, at_risk=b.tax)
-        else:
-            b_first[b.key] = b
-            live_books.append(b)
+    live_books.sort(key=lambda r: r.row)
 
     # (c) exact key matches (rules 3-5). Each 2B row is used at most once.
     used_g: set[int] = set()
@@ -272,8 +309,15 @@ def classify(
         g, distance = probable_pairs[br]
         item_id = f"PR-{br}"
         days = _days_apart(b, g)
+        comparison = (
+            "numeric identifiers differ only in leading zeros"
+            if b.invoice_no.isdigit()
+            and g.invoice_no.isdigit()
+            and b.invoice_no.lstrip("0") == g.invoice_no.lstrip("0")
+            else f"edit distance {distance}"
+        )
         base_reason = (
-            f"{b.invoice_no} vs {g.invoice_no}, edit distance {distance}, "
+            f"{b.invoice_no} vs {g.invoice_no}, {comparison}, "
             f"{days} day{'s' if days != 1 else ''} apart; same GSTIN and amounts within Rs 1"
         )
         choice = conf.get(item_id)

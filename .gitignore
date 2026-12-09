@@ -24,3 +24,7 @@ refs/
 
 # Planning doc stays local (lead decision 1)
 *Finale Plan*.md
+
+# Rehearsal staging copies; version the originals in qa/judge_cases.
+inputs/judge_a/
+inputs/judge_b/

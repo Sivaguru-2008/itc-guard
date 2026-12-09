@@ -15,43 +15,41 @@ notes: [docs/PLATFORM_NOTES.md](docs/PLATFORM_NOTES.md).
 
 ## Quick setup (≤ 10 commands)
 
-**Windows (PowerShell):**
+Install Python 3.11+ and Node.js/npm. From the project directory in each terminal, use these nine commands. After copying the environment file, fill in your gateway credentials and set ITC_MODEL to tfy-gateway/gpt-6-luna. The two server commands stay running in separate terminals.
+
+**Windows (PowerShell)**
 
 ```powershell
-git clone <repo-url> itc-guard
+git clone https://github.com/Sivaguru-2008/itc-guard.git itc-guard
 cd itc-guard
 py -3 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-Copy-Item .env.example .env      # fill in ITC_MODEL=<provider>/<model> for live TrueForge runs
-.\make.ps1 unit                  # run full pytest suite (no LLM needed)
-.\make.ps1 test                  # run dry-run end-to-end suite over all 19 cases (no LLM needed)
+Copy-Item .env.example .env
+.\scripts\start_trueforge.ps1
+.\make.ps1 serve
+.\.venv\Scripts\python scripts/register_gateway.py
+.\.venv\Scripts\python scripts/setup_agent.py
 ```
 
-**macOS / Linux (bash equivalent):**
+**macOS / Linux**
 
 ```bash
-git clone <repo-url> itc-guard
+git clone https://github.com/Sivaguru-2008/itc-guard.git itc-guard
 cd itc-guard
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env             # fill in ITC_MODEL=<provider>/<model> for live TrueForge runs
-.venv/bin/python -m pytest -q
-.venv/bin/python scripts/run_suite.py
-```
-
-**Live TrueForge run (after setting `ITC_MODEL` in `.env`):**
-
-```powershell
-.\scripts\start_trueforge.ps1    # terminal 1: TrueForge UI/API on http://localhost:8790
-.\make.ps1 serve                 # terminal 2: MCP server on http://127.0.0.1:8765/mcp
-.\.venv\Scripts\python scripts\setup_agent.py
-.\make.ps1 test -Live            # or: .\make.ps1 e2e c00_rubric_example
-.\make.ps1 viewer                # optional: read-only Streamlit outbox/ledger/audit viewer
+cp .env.example .env
+OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx --yes @truefoundry/trueforge@latest
+.venv/bin/python -m itc_guard.server
+.venv/bin/python scripts/register_gateway.py
+.venv/bin/python scripts/setup_agent.py
 ```
 
 ---
 
 ## Input card
+
+Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and filenames may vary. Excel workbooks use the first worksheet, including native dates and numbers. A valid header alone means zero invoices. Day-first dates include `7/9/2026`. Western and Indian digit grouping are accepted, and a blank or hyphen in a tax head means zero. Keep invoice numbers as text in Excel. Scientific-notation invoice text needs review because the original digits may be lost. Otherwise eligible numeric invoice numbers differing only in leading zeros require confirmation. The final screen lists every flagged invoice with its amount at risk, references and action.
 
 - **Files:** `purchase_register.csv` (books) and `gstr2b.csv` (2B B2B section) for one buyer GSTIN
   and one month.

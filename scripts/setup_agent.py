@@ -17,6 +17,7 @@ import os
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 REPO = Path(__file__).resolve().parent.parent
 MCP_SERVER_NAME = "itc-guard"
@@ -41,10 +42,35 @@ def load_dotenv(path: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip())
 
 
+def validate_static_config(
+    *,
+    base_url: str,
+    mcp_url: str,
+    model_name: str,
+    instructions_path: Path = INSTRUCTIONS_PATH,
+) -> None:
+    """Validate static TrueForge/MCP/model configuration without making any network or LLM call."""
+    if not model_name or not model_name.strip():
+        raise ValueError("ITC_MODEL is empty")
+    clean_model = model_name.strip()
+    if "/" not in clean_model or any(ch.isspace() for ch in clean_model):
+        raise ValueError(f"ITC_MODEL must use <provider>/<model> format without whitespace, got {model_name!r}")
+
+    for label, url in (("TRUEFORGE_BASE_URL", base_url), ("ITC_MCP_URL", mcp_url)):
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError(f"{label} must be an http(s) URL, got {url!r}")
+
+    if not instructions_path.exists():
+        raise FileNotFoundError(f"instructions file missing: {instructions_path}")
+
+
 def build_agent_manifest(model_name: str, instructions: str) -> dict[str, Any]:
     """Build the TrueForge agent manifest (docs/PLATFORM_NOTES.md section 3)."""
     if not model_name or not model_name.strip():
         raise ValueError("ITC_MODEL is empty")
+    if "/" not in model_name.strip() or any(ch.isspace() for ch in model_name.strip()):
+        raise ValueError(f"ITC_MODEL must use <provider>/<model> format, got {model_name!r}")
     return {
         "model": {"type": "fixed", "name": model_name.strip()},
         "instructions": instructions,
@@ -121,10 +147,15 @@ def setup_agent(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Register itc-guard MCP server and agent in TrueForge.")
     parser.add_argument("--env-file", type=Path, default=REPO / ".env")
+    parser.add_argument("--validate-only", action="store_true", help="validate config and manifest locally only")
     args = parser.parse_args(argv)
 
     load_dotenv(args.env_file)
     model_name = os.environ.get("ITC_MODEL", "").strip()
+    base_url = os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790").strip()
+    token = os.environ.get("TRUEFORGE_TOKEN", "").strip() or None
+    mcp_url = os.environ.get("ITC_MCP_URL", "http://127.0.0.1:8765/mcp").strip()
+
     if not model_name:
         print(
             "ERROR: ITC_MODEL is not set. Copy .env.example to .env and set ITC_MODEL=<provider>/<model> "
@@ -133,9 +164,24 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    base_url = os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790").strip()
-    token = os.environ.get("TRUEFORGE_TOKEN", "").strip() or None
-    mcp_url = os.environ.get("ITC_MCP_URL", "http://127.0.0.1:8765/mcp").strip()
+    try:
+        validate_static_config(
+            base_url=base_url,
+            mcp_url=mcp_url,
+            model_name=model_name,
+            instructions_path=INSTRUCTIONS_PATH,
+        )
+        build_agent_manifest(model_name, INSTRUCTIONS_PATH.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(
+            f"ERROR: invalid static configuration ({type(exc).__name__}: {exc}).",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.validate_only:
+        print(f"validated config for agent '{AGENT_NAME}' (model={model_name}, mcp={mcp_url}, base={base_url})")
+        return 0
 
     try:
         action, agent_id = setup_agent(

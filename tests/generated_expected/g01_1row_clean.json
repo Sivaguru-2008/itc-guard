@@ -1,0 +1,72 @@
+{
+ "status": "ok",
+ "disclaimer": "Reconciliation assessment against GSTR-2B, not a determination of legal ITC eligibility (s.16/17 conditions not checked).",
+ "row_counts": {
+  "register": 1,
+  "gstr2b": 1
+ },
+ "category_counts": {
+  "INVALID_ROW": 0,
+  "DUPLICATE_IN_BOOKS": 0,
+  "MATCHED": 1,
+  "TAX_HEAD_MISMATCH": 0,
+  "VALUE_MISMATCH": 0,
+  "PROBABLE_MATCH": 0,
+  "AMBIGUOUS_MATCH": 0,
+  "MISSING_IN_2B": 0,
+  "MISSING_IN_BOOKS": 0
+ },
+ "totals": {
+  "books_itc": {
+   "amount": "41281.24",
+   "item_ids": [
+    "PR-2"
+   ]
+  },
+  "gstr2b_itc": {
+   "amount": "41281.24",
+   "item_ids": [
+    "PR-2"
+   ]
+  },
+  "itc_supported_by_2b": {
+   "amount": "41281.24",
+   "item_ids": [
+    "PR-2"
+   ]
+  },
+  "at_risk": {
+   "amount": "0.00",
+   "item_ids": []
+  },
+  "held_pending_confirmation": {
+   "amount": "0.00",
+   "item_ids": []
+  }
+ },
+ "items": [
+  {
+   "id": "PR-2",
+   "category": "MATCHED",
+   "books_ref": "purchase_register.csv:2",
+   "gstr2b_ref": "gstr2b.csv:2",
+   "gstin": "07ZVQXO7246Z8ZN",
+   "invoice_no": "GLJ25040102",
+   "invoice_no_raw": "GLJ/2504/0102",
+   "books_tax": "41281.24",
+   "gstr2b_tax": "41281.24",
+   "itc_supported_by_2b": "41281.24",
+   "at_risk": "0.00",
+   "action": null,
+   "books_taxable": "142349.12",
+   "gstr2b_taxable": "142349.12",
+   "books_igst": "39857.75",
+   "gstr2b_igst": "39857.75",
+   "books_cgst": "0.00",
+   "gstr2b_cgst": "0.00",
+   "books_sgst": "0.00",
+   "gstr2b_sgst": "0.00",
+   "total_tax_diff": "0.00"
+  }
+ ]
+}

@@ -61,12 +61,15 @@ def test_parse_amount(raw, value):
     assert parse_amount(raw).as_tuple().exponent == -2
 
 
-@pytest.mark.parametrize("raw", ["", "   ", "₹", ","])
+@pytest.mark.parametrize("raw", ["", "   "])
 def test_blank_amount_is_none(raw):
     assert parse_amount(raw) is None
 
 
-@pytest.mark.parametrize("raw", ["12O0", "abc", "NaN", "nan", "Infinity", "-inf", "1e3", "1_000", "(100)", "1.2.3"])
+@pytest.mark.parametrize(
+    "raw",
+    ["12O0", "abc", "NaN", "nan", "Infinity", "-inf", "1e3", "1_000", "(100)", "1.2.3", ",", "Rs", "₹", "1₹2"],
+)
 def test_not_a_number(raw):
     with pytest.raises(CellError, match="is not a number"):
         parse_amount(raw)

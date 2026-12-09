@@ -1,16 +1,9 @@
-"""Pre-flight verification for ITC Guard finale demo morning.
+"""Pre-flight verification for ITC Guard (demo morning & --local non-LLM mode).
 
-Prints PASS / FAIL for each of the 10 readiness checks:
-  1. TrueForge server up
-  2. ITC_MODEL answers a trivial turn
-  3. MCP server up and registered
-  4. Agent spec matches setup_agent (model, approvals by name, instructions sha256)
-  5. NODE_OPTIONS has ipv4first
-  6. Demo DB clean
-  7. inputs/ empty (no leftover CSVs)
-  8. Streamlit viewer up
-  9. Audit verify OK
- 10. Git working tree clean and HEAD tagged or tagged-ready
+Status tags:
+  PASS — check executed and passed
+  FAIL — check executed and failed (exit code 1)
+  SKIP — check intentionally skipped or live optional daemon not running in --local mode (never reported as PASS)
 """
 
 from __future__ import annotations
@@ -18,10 +11,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
+import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -30,6 +26,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from itc_guard.audit import verify_chain  # noqa: E402
+from itc_guard.server import create_server  # noqa: E402
 from itc_guard.store import ITCStore  # noqa: E402
 from scripts.run_case import INPUTS_DIR, OUTPUTS_DIR, load_dotenv  # noqa: E402
 from scripts.setup_agent import (  # noqa: E402
@@ -38,6 +35,7 @@ from scripts.setup_agent import (  # noqa: E402
     INSTRUCTIONS_PATH,
     MCP_SERVER_NAME,
     find_exact_agent,
+    validate_static_config,
 )
 
 
@@ -56,35 +54,115 @@ async def _check_mcp_live(mcp_url: str) -> tuple[bool, str]:
             return len(tools) == 8, f"{len(tools)} tools at {mcp_url}"
 
 
-def main(argv: list[str] | None = None) -> int:
+def _check_inprocess_mcp_contract() -> tuple[bool, str]:
+    expected = {
+        "load_month": (False, False, True),
+        "reconcile": (False, False, True),
+        "list_actions": (True, False, True),
+        "list_items": (True, False, True),
+        "explain_item": (True, False, True),
+        "export_report": (False, False, True),
+        "send_vendor_email": (False, True, True),
+        "post_journal_entry": (False, True, True),
+    }
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        mcp, _ = create_server(inputs_dir=tmp / "in", outputs_dir=tmp / "out", db_path=tmp / "out" / "itc.db")
+        tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    if set(tools) != set(expected):
+        return False, f"tool set mismatch: {sorted(tools)}"
+    for name, (ro, dest, idem) in expected.items():
+        ann = tools[name].annotations
+        if ann is None:
+            return False, f"missing ToolAnnotations on {name}"
+        if (ann.read_only_hint, ann.destructive_hint, ann.idempotent_hint) != (ro, dest, idem):
+            return (
+                False,
+                f"annotation mismatch on {name}: {(ann.read_only_hint, ann.destructive_hint, ann.idempotent_hint)}",
+            )
+    return True, "8 tools verified in-process with matching ToolAnnotations"
+
+
+def _add(results: list[dict[str, str]], name: str, status: str, detail: str) -> None:
+    if status not in ("PASS", "FAIL", "SKIP"):
+        raise ValueError(f"invalid status {status!r}")
+    results.append({"name": name, "status": status, "detail": detail})
+
+
+def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
     parser = argparse.ArgumentParser(description="ITC Guard finale preflight check.")
-    parser.add_argument("--skip-llm", action="store_true", help="skip trivial turn check (offline/quota-safe)")
+    parser.add_argument(
+        "--local", action="store_true", help="non-LLM mode checking config, local DB/audit, and reachable services"
+    )
+    parser.add_argument(
+        "--skip-llm", action="store_true", help="skip trivial LLM turn check (reports SKIP, never PASS)"
+    )
+    parser.add_argument("--json", action="store_true", dest="as_json", help="print JSON output (no secrets)")
+    parser.add_argument("--env-file", type=Path, default=REPO / ".env")
+    parser.add_argument("--db", type=Path, default=None, help="override SQLite DB path for local check")
+    parser.add_argument("--inputs-dir", type=Path, default=None, help="override inputs/ dir for local check")
+    parser.add_argument(
+        "--require-clean-git", action="store_true", help="fail if git tree is dirty even in --local mode"
+    )
     args = parser.parse_args(argv)
 
-    load_dotenv(REPO / ".env")
+    local_mode = args.local
+    skip_llm = args.skip_llm or local_mode
+
+    load_dotenv(args.env_file)
     base_url = os.environ.get("TRUEFORGE_BASE_URL", "http://localhost:8790").strip()
     token = os.environ.get("TRUEFORGE_TOKEN", "").strip() or None
     itc_model = os.environ.get("ITC_MODEL", "").strip()
     mcp_url = os.environ.get("ITC_MCP_URL", "http://127.0.0.1:8765/mcp").strip()
     viewer_url = os.environ.get("ITC_VIEWER_URL", "http://localhost:8501").strip()
-    db_path = Path(os.environ.get("ITC_DB_PATH", OUTPUTS_DIR / "itc.db"))
+    db_path = args.db if args.db is not None else Path(os.environ.get("ITC_DB_PATH", OUTPUTS_DIR / "itc.db"))
+    inputs_dir = args.inputs_dir if args.inputs_dir is not None else INPUTS_DIR
 
-    results: list[tuple[str, bool, str]] = []
+    results: list[dict[str, str]] = []
 
-    # 1. TrueForge up
+    # 0. Static configuration & environment check (never prints secrets/tokens)
+    try:
+        validate_static_config(
+            base_url=base_url,
+            mcp_url=mcp_url,
+            model_name=itc_model,
+            instructions_path=INSTRUCTIONS_PATH,
+        )
+        token_state = "set" if token else "empty(local)"
+        instr_sha = _sha256_text(INSTRUCTIONS_PATH.read_text(encoding="utf-8"))
+        _add(
+            results,
+            "Static config & env",
+            "PASS",
+            f"base={base_url}, mcp={mcp_url}, model={itc_model}, token={token_state}, instr_sha={instr_sha}",
+        )
+    except Exception as exc:
+        _add(results, "Static config & env", "FAIL", f"{type(exc).__name__}: {exc}")
+
+    # 0b. In-process MCP contract check
+    contract_ok, contract_msg = _check_inprocess_mcp_contract()
+    _add(results, "MCP contract (in-process)", "PASS" if contract_ok else "FAIL", contract_msg)
+
+    # 1. TrueForge server up (required in demo mode; optional-SKIP if down in --local)
     tf_ok = False
     try:
-        r = httpx.get(f"{base_url}/api/v1/agents", timeout=5)
+        r = httpx.get(f"{base_url}/api/v1/agents", timeout=3)
         tf_ok = r.status_code == 200
-        results.append(("TrueForge up", tf_ok, f"HTTP {r.status_code} at {base_url}"))
+        _add(results, "TrueForge up", "PASS" if tf_ok else "FAIL", f"HTTP {r.status_code} at {base_url}")
     except Exception as exc:
-        results.append(("TrueForge up", False, f"{type(exc).__name__}: {exc}"))
+        _add(
+            results,
+            "TrueForge up",
+            "SKIP" if local_mode else "FAIL",
+            f"{'NOT RUNNING (--local): ' if local_mode else ''}{type(exc).__name__}: {exc}",
+        )
 
-    # 2. ITC_MODEL answers trivial turn
-    if args.skip_llm:
-        results.append(("ITC_MODEL trivial turn", True, f"SKIPPED (--skip-llm) [{itc_model}]"))
+    # 2. ITC_MODEL answers trivial turn (NEVER reported as PASS when skipped)
+    if skip_llm:
+        reason = "NOT TESTED (--local mode; no LLM calls)" if local_mode else "NOT TESTED (--skip-llm)"
+        _add(results, "ITC_MODEL trivial turn", "SKIP", f"{reason} [model={itc_model or 'unset'}]")
     elif not tf_ok:
-        results.append(("ITC_MODEL trivial turn", False, "TrueForge is down"))
+        _add(results, "ITC_MODEL trivial turn", "FAIL", "TrueForge is down")
     else:
         try:
             from trueforge_sdk import TrueForge
@@ -102,11 +180,16 @@ def main(argv: list[str] | None = None) -> int:
                     turn_msg = getattr(ev.state, "message", None) or ""
                     break
             ok = turn_status == "done"
-            results.append(("ITC_MODEL trivial turn", ok, f"{itc_model} -> {turn_status} {turn_msg[:80]}".strip()))
+            _add(
+                results,
+                "ITC_MODEL trivial turn",
+                "PASS" if ok else "FAIL",
+                f"{itc_model} -> {turn_status} {turn_msg[:80]}".strip(),
+            )
         except Exception as exc:
-            results.append(("ITC_MODEL trivial turn", False, f"{type(exc).__name__}: {exc}"))
+            _add(results, "ITC_MODEL trivial turn", "FAIL", f"{type(exc).__name__}: {exc}")
 
-    # 3. MCP server up and registered
+    # 3. MCP server live up & registered
     mcp_up = False
     mcp_up_msg = ""
     try:
@@ -120,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             from trueforge_sdk import TrueForge
 
-            client = TrueForge(base_url=base_url, token=token, timeout=10)
+            client = TrueForge(base_url=base_url, token=token, timeout=5)
             listed = client.settings.mcp_servers.list()
             servers = listed.data if hasattr(listed, "data") else list(listed)
             match = next(
@@ -135,21 +218,45 @@ def main(argv: list[str] | None = None) -> int:
                 mcp_reg_msg = "not registered in TrueForge"
         except Exception as exc:
             mcp_reg_msg = f"{type(exc).__name__}: {exc}"
-    results.append(("MCP server up & registered", mcp_up and mcp_reg, f"{mcp_up_msg}; {mcp_reg_msg}"))
 
-    # 4. Agent spec matches setup_agent (model, approvals by name, instructions hash)
-    spec_ok = False
-    spec_msg = "TrueForge unavailable"
-    if tf_ok:
+    if local_mode and not mcp_up and not tf_ok:
+        _add(results, "MCP server up & registered", "SKIP", f"live daemon stopped (--local): {mcp_up_msg}")
+    elif local_mode and not mcp_up and tf_ok:
+        # TrueForge is up so registration can still be verified, live daemon is down -> SKIP live transport, check reg
+        _add(
+            results,
+            "MCP server up & registered",
+            "SKIP" if mcp_reg else "FAIL",
+            f"live daemon stopped (--local); {mcp_reg_msg}",
+        )
+    elif local_mode and mcp_up and not tf_ok:
+        _add(results, "MCP server up & registered", "PASS", f"{mcp_up_msg}; TrueForge stopped (--local)")
+    else:
+        _add(
+            results,
+            "MCP server up & registered",
+            "PASS" if (mcp_up and mcp_reg) else "FAIL",
+            f"{mcp_up_msg}; {mcp_reg_msg}",
+        )
+
+    # 4. Agent spec matches setup_agent (always enforced when TrueForge is reachable!)
+    if not tf_ok:
+        _add(
+            results,
+            "Agent spec matches setup_agent",
+            "SKIP" if local_mode else "FAIL",
+            "TrueForge unreachable" + (" (--local)" if local_mode else ""),
+        )
+    else:
         try:
             from trueforge_sdk import TrueForge
 
-            client = TrueForge(base_url=base_url, token=token, timeout=10)
+            client = TrueForge(base_url=base_url, token=token, timeout=5)
             listed = client.agents.list(agent_name=AGENT_NAME)
             agents = listed.data if hasattr(listed, "data") else list(listed)
             agent = find_exact_agent(agents, AGENT_NAME)
             if agent is None:
-                spec_msg = f"agent {AGENT_NAME!r} not found"
+                _add(results, "Agent spec matches setup_agent", "FAIL", f"agent {AGENT_NAME!r} not found")
             else:
                 man = agent.manifest if hasattr(agent, "manifest") else agent["manifest"]
                 m_name = getattr(getattr(man, "model", None), "name", None)
@@ -173,57 +280,74 @@ def main(argv: list[str] | None = None) -> int:
                     and iter_lim == 30
                 )
                 spec_msg = (
-                    f"model={m_name}, approvals={approvals}, "
+                    f"model={m_name} (expected={itc_model}), approvals={approvals}, "
                     f"instr_sha={remote_hash} (local={local_hash}), iter={iter_lim}"
                 )
+                _add(results, "Agent spec matches setup_agent", "PASS" if spec_ok else "FAIL", spec_msg)
         except Exception as exc:
-            spec_msg = f"{type(exc).__name__}: {exc}"
-    results.append(("Agent spec matches setup_agent", spec_ok, spec_msg))
+            _add(results, "Agent spec matches setup_agent", "FAIL", f"{type(exc).__name__}: {exc}")
 
-    # 5. NODE_OPTIONS has ipv4first
+    # 5. TrueForge launcher flags (OUTBOUND_URL_ALLOWED_HOSTS + ipv4first)
     node_opts = os.environ.get("NODE_OPTIONS", "")
     start_ps1 = (REPO / "scripts" / "start_trueforge.ps1").read_text(encoding="utf-8")
     has_env_ipv4 = "ipv4first" in node_opts
     has_script_ipv4 = "ipv4first" in start_ps1
-    results.append(
-        (
-            "NODE_OPTIONS has ipv4first",
-            has_env_ipv4 or has_script_ipv4,
-            f"env={'yes' if has_env_ipv4 else 'no'}, start_trueforge.ps1={'yes' if has_script_ipv4 else 'no'}",
-        )
+    has_allowlist = "OUTBOUND_URL_ALLOWED_HOSTS" in start_ps1 and "127.0.0.1" in start_ps1
+    launcher_ok = (has_env_ipv4 or has_script_ipv4) and has_allowlist
+    launcher_detail = (
+        f"env_ipv4={'yes' if has_env_ipv4 else 'no'}, "
+        f"script_ipv4={'yes' if has_script_ipv4 else 'no'}, "
+        f"allowlist={'yes' if has_allowlist else 'no'}"
+    )
+    _add(
+        results,
+        "Launcher ipv4first & allowlist",
+        "PASS" if launcher_ok else "FAIL",
+        launcher_detail,
     )
 
-    # 6. Demo DB clean
+    # 6. Local DB clean
     if not db_path.exists():
-        results.append(("Demo DB clean", True, f"no db yet at {db_path.name}"))
+        _add(results, "Demo DB clean", "PASS", f"no db yet at {db_path.name}")
     else:
         try:
             st = ITCStore(db_path)
             counts = {t: st.count_rows(t) for t in ("datasets", "outbox", "ledger", "action_executions")}
             clean = all(v == 0 for v in counts.values())
-            results.append(("Demo DB clean", clean, ", ".join(f"{k}={v}" for k, v in counts.items())))
+            _add(
+                results, "Demo DB clean", "PASS" if clean else "FAIL", ", ".join(f"{k}={v}" for k, v in counts.items())
+            )
         except Exception as exc:
-            results.append(("Demo DB clean", False, f"{type(exc).__name__}: {exc}"))
+            _add(results, "Demo DB clean", "FAIL", f"{type(exc).__name__}: {exc}")
 
     # 7. inputs/ empty
-    csvs = sorted(p.name for p in INPUTS_DIR.glob("*.csv")) if INPUTS_DIR.exists() else []
-    results.append(("inputs/ empty", len(csvs) == 0, "0 CSV files" if not csvs else f"found: {csvs}"))
+    csvs = sorted(p.name for p in inputs_dir.glob("*.csv")) if inputs_dir.exists() else []
+    _add(
+        results, "inputs/ empty", "PASS" if len(csvs) == 0 else "FAIL", "0 CSV files" if not csvs else f"found: {csvs}"
+    )
 
     # 8. Viewer up
     try:
-        vr = httpx.get(viewer_url, timeout=5)
-        results.append(("Viewer up", vr.status_code == 200, f"HTTP {vr.status_code} at {viewer_url}"))
+        vr = httpx.get(viewer_url, timeout=3)
+        _add(
+            results, "Viewer up", "PASS" if vr.status_code == 200 else "FAIL", f"HTTP {vr.status_code} at {viewer_url}"
+        )
     except Exception as exc:
-        results.append(("Viewer up", False, f"{type(exc).__name__}: {exc}"))
+        _add(
+            results,
+            "Viewer up",
+            "SKIP" if local_mode else "FAIL",
+            f"{'NOT RUNNING (--local): ' if local_mode else ''}{type(exc).__name__}: {exc}",
+        )
 
     # 9. Audit verify OK
     if not db_path.exists():
-        results.append(("Audit verify OK", True, "no db yet (0 rows)"))
+        _add(results, "Audit verify OK", "PASS", "no db yet (0 rows)")
     else:
         ok_aud, aud_cnt, aud_msg = verify_chain(db_path)
-        results.append(("Audit verify OK", ok_aud, f"{aud_msg} (rows={aud_cnt})"))
+        _add(results, "Audit verify OK", "PASS" if ok_aud else "FAIL", f"{aud_msg} (rows={aud_cnt})")
 
-    # 10. Git working tree clean and HEAD tagged or tagged-ready
+    # 10. Git working tree status
     st_proc = subprocess.run(["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True)
     head_proc = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True)
     tag_proc = subprocess.run(["git", "tag", "--points-at", "HEAD"], cwd=REPO, capture_output=True, text=True)
@@ -231,21 +355,38 @@ def main(argv: list[str] | None = None) -> int:
     tags = [t.strip() for t in tag_proc.stdout.splitlines() if t.strip()]
     git_clean = len(dirty_lines) == 0
     tag_note = f"tags={tags}" if tags else "tagged-ready (no tag yet)"
-    results.append(
-        (
-            "Git clean & tagged-ready",
-            git_clean,
-            f"HEAD={head_proc.stdout.strip()} {tag_note}" + ("" if git_clean else f", dirty={len(dirty_lines)}"),
-        )
+    if git_clean:
+        git_status = "PASS"
+    elif local_mode and not args.require_clean_git:
+        git_status = "SKIP"
+    else:
+        git_status = "FAIL"
+    _add(
+        results,
+        "Git clean & tagged-ready",
+        git_status,
+        f"HEAD={head_proc.stdout.strip()} {tag_note}" + ("" if git_clean else f", dirty={len(dirty_lines)}"),
     )
 
-    all_ok = True
-    for label, ok, detail in results:
-        tag = "PASS" if ok else "FAIL"
-        if not ok:
-            all_ok = False
-        print(f"{tag:4s} | {label:<30s} | {detail}")
-    return 0 if all_ok else 1
+    counts = {s: sum(1 for item in results if item["status"] == s) for s in ("PASS", "FAIL", "SKIP")}
+    overall_ok = counts["FAIL"] == 0
+    payload = {
+        "mode": "local" if local_mode else ("skip-llm" if skip_llm else "full"),
+        "overall_ok": overall_ok,
+        "counts": counts,
+        "checks": results,
+    }
+    return (0 if overall_ok else 1), payload
+
+
+def main(argv: list[str] | None = None) -> int:
+    code, payload = run_preflight(argv)
+    if "--json" in (argv if argv is not None else sys.argv[1:]):
+        print(json.dumps(payload, indent=2))
+    else:
+        for item in payload["checks"]:
+            print(f"{item['status']:4s} | {item['name']:<32s} | {item['detail']}")
+    return code
 
 
 if __name__ == "__main__":

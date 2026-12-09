@@ -1,0 +1,5 @@
+supplier_name,cgst,sgst,taxable_value,gstin,cess,invoice_date,invoice_no,igst
+Synthetic Fixture,0,0,100000.00,27DKQXU1399R7Z2,0,2026-09-07,QA00000,18
+Synthetic Fixture,0,0,100000.00,29ZSRXY7973A2ZN,0,2026-09-07,QA00001,22
+Synthetic Fixture,0,0,100000.00,27DJDXA7536I6ZL,0,2026-09-07,QA00002,26
+Synthetic Fixture,0,0,100000.00,27DKQXU1399R7Z2,0,2026-09-07,QA00003,30

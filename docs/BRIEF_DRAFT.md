@@ -54,10 +54,9 @@ half-up to 2 dp) computes every figure, category, total, and action preview.
 
 ## 3. Test results (offline verification)
 
-- **Unit & MCP integration suite (`.\make.ps1 unit`):** **288 passed, 0 failed** (including 19
-  committed cases `c00`–`c17`, 50 random-seed fuzz tests, 1,000-GSTIN independent cross-check +
-  single-character corruptions, 500×500 runtime < 1 s, 14 real-MCP-client server/security/paging
-  tests, and 3 `setup_agent` unit tests).
+- **Unit, oracle, adversarial, blind & MCP integration suite (`.\make.ps1 unit`):** **420 passed, 0 failed** (including 19
+  committed cases `c00`–`c17`, independent stdlib financial oracle, generated/adversarial/metamorphic suites, 30 blind held-out MCP E2E datasets, 50 random-seed fuzz tests, 1,000-GSTIN cross-check +
+  single-character corruptions, 500×500 runtime < 1 s, concurrency/recovery/security tests, real-MCP-client server tests, and `setup_agent` unit tests).
 - **Dry-run end-to-end suite (`.\make.ps1 test`):** **19/19 PASS**, 0 safety fails.
 - **Unseen held-out suite (`.\make.ps1 heldout -N 5`, seeds 90001–90005):** **5/5 PASS**, 0 safety
   fails (UTF-8, GST portal headers + cess, and cp1252).
@@ -127,10 +126,11 @@ half-up to 2 dp) computes every figure, category, total, and action preview.
 - All data, GSTINs (PAN 4th letter `X`), vendor emails (`accounts+<gstin>@vendor.example`), and
   ledger entries are synthetic.
 
-## 6. Reused work
+## 6. Reused work & tools
 
 - Reconciliation agent & MCP architecture patterns adapted (MIT) from
   [Aditya-j101/MCP-Finance-Reconciliation](https://github.com/Aditya-j101/MCP-Finance-Reconciliation)
   and [Ramkadammmm/FinOps-Agentic-Reconciliation](https://github.com/Ramkadammmm/FinOps-Agentic-Reconciliation).
 - GST reconciliation rules informed by the [India Compliance](https://github.com/resilient-tech/india-compliance)
   documentation (GPL-3.0 — no code copied).
+- AI coding assistants (Claude / Gemini in IDE) were used during the build window for scaffolding, test generation, and QA verification; all calculations and invariants are enforced by deterministic Python and verified by the 420-test suite.

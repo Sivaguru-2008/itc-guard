@@ -6,8 +6,9 @@ Every function here is pure and takes the raw cell text exactly as read from the
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 CENT = Decimal("0.01")
 ONE_RUPEE = Decimal("1.00")
@@ -15,10 +16,18 @@ ZERO = Decimal("0.00")
 
 _NOT_ALNUM = re.compile(r"[^A-Z0-9]")
 _NUMBER = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)$")  # plain decimal only: no exponent, NaN, Infinity
+_COMMA_GROUPED = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d*)?|\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d*)?)$")
 _CURRENCY_PREFIX = re.compile(r"^(?:₹|rs\.?|inr)\s*", re.IGNORECASE)
 _YEAR_FIRST = re.compile(r"^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$")
 _DAY_FIRST = re.compile(r"^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$")
-_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+@contextmanager
+def aggregate_precision():
+    """A 28-digit input times four heads and 500 rows needs at most 32 digits."""
+    with localcontext(prec=40):
+        yield
 
 
 def norm_gstin(raw: str) -> str:
@@ -82,14 +91,22 @@ def parse_amount_with_note(raw: str) -> tuple[Decimal | None, bool]:
     else:
         text = _CURRENCY_PREFIX.sub("", text)
 
-    text = text.replace("₹", "").replace(",", "").strip()
-    if not text or text in ("+", "-"):
-        if text in ("+", "-"):
+    text = text.strip()
+    if "," in text:
+        no_commas = text.replace(",", "").strip()
+        if not _COMMA_GROUPED.match(text):
             raise CellError("is not a number")
-        return None, False
+        text = no_commas
     if not _NUMBER.match(text):
         raise CellError("is not a number")
-    value = money(Decimal(text))
+    try:
+        exact = Decimal(text)
+        if exact < 0:
+            raise CellError("is negative (credit/debit notes out of scope)")
+        with localcontext(prec=28):
+            value = money(exact)
+    except InvalidOperation as exc:
+        raise CellError("exceeds supported numeric precision") from exc
     if value < 0:
         raise CellError("is negative (credit/debit notes out of scope)")
     return value, repaired

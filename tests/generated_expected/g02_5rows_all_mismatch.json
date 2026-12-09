@@ -1,0 +1,172 @@
+{
+ "status": "ok",
+ "disclaimer": "Reconciliation assessment against GSTR-2B, not a determination of legal ITC eligibility (s.16/17 conditions not checked).",
+ "row_counts": {
+  "register": 5,
+  "gstr2b": 3
+ },
+ "category_counts": {
+  "INVALID_ROW": 0,
+  "DUPLICATE_IN_BOOKS": 1,
+  "MATCHED": 0,
+  "TAX_HEAD_MISMATCH": 2,
+  "VALUE_MISMATCH": 1,
+  "PROBABLE_MATCH": 0,
+  "AMBIGUOUS_MATCH": 0,
+  "MISSING_IN_2B": 1,
+  "MISSING_IN_BOOKS": 0
+ },
+ "totals": {
+  "books_itc": {
+   "amount": "88771.32",
+   "item_ids": [
+    "PR-2",
+    "PR-3",
+    "PR-4",
+    "PR-5",
+    "PR-6"
+   ]
+  },
+  "gstr2b_itc": {
+   "amount": "58429.12",
+   "item_ids": [
+    "PR-3",
+    "PR-4",
+    "PR-5"
+   ]
+  },
+  "itc_supported_by_2b": {
+   "amount": "0.00",
+   "item_ids": []
+  },
+  "at_risk": {
+   "amount": "88771.32",
+   "item_ids": [
+    "PR-4",
+    "PR-5",
+    "PR-6"
+   ]
+  },
+  "held_pending_confirmation": {
+   "amount": "0.00",
+   "item_ids": []
+  }
+ },
+ "items": [
+  {
+   "id": "PR-2",
+   "category": "MISSING_IN_2B",
+   "books_ref": "purchase_register.csv:2",
+   "gstr2b_ref": null,
+   "gstin": "24XUMXB6970Y1ZG",
+   "invoice_no": "PDT26020107",
+   "invoice_no_raw": "PDT_2602_0107",
+   "books_tax": "0.00",
+   "gstr2b_tax": null,
+   "itc_supported_by_2b": "0.00",
+   "at_risk": "0.00",
+   "action": "vendor_email",
+   "books_taxable": "163696.63",
+   "gstr2b_taxable": null,
+   "books_igst": "0.00",
+   "gstr2b_igst": null,
+   "books_cgst": "0.00",
+   "gstr2b_cgst": null,
+   "books_sgst": "0.00",
+   "gstr2b_sgst": null,
+   "total_tax_diff": null
+  },
+  {
+   "id": "PR-3",
+   "category": "VALUE_MISMATCH",
+   "books_ref": "purchase_register.csv:3",
+   "gstr2b_ref": "gstr2b.csv:4",
+   "gstin": "33OTZXD1776Y6ZE",
+   "invoice_no": "LH26020102",
+   "invoice_no_raw": "LH_2602_0102",
+   "books_tax": "0.00",
+   "gstr2b_tax": "398.62",
+   "itc_supported_by_2b": "0.00",
+   "at_risk": "0.00",
+   "action": "vendor_email",
+   "books_taxable": "209041.90",
+   "gstr2b_taxable": "209041.90",
+   "books_igst": "0.00",
+   "gstr2b_igst": "398.62",
+   "books_cgst": "0.00",
+   "gstr2b_cgst": "0.00",
+   "books_sgst": "0.00",
+   "gstr2b_sgst": "0.00",
+   "total_tax_diff": "398.62"
+  },
+  {
+   "id": "PR-4",
+   "category": "TAX_HEAD_MISMATCH",
+   "books_ref": "purchase_register.csv:4",
+   "gstr2b_ref": "gstr2b.csv:2",
+   "gstin": "33OTZXD1776Y6ZE",
+   "invoice_no": "LH26020111",
+   "invoice_no_raw": " lh 2602 0111 ",
+   "books_tax": "27289.68",
+   "gstr2b_tax": "27289.68",
+   "itc_supported_by_2b": "0.00",
+   "at_risk": "27289.68",
+   "action": "vendor_email",
+   "books_taxable": "151609.33",
+   "gstr2b_taxable": "151609.33",
+   "books_igst": "27289.68",
+   "gstr2b_igst": "0.00",
+   "books_cgst": "0.00",
+   "gstr2b_cgst": "13644.84",
+   "books_sgst": "0.00",
+   "gstr2b_sgst": "13644.84",
+   "total_tax_diff": "0.00"
+  },
+  {
+   "id": "PR-5",
+   "category": "TAX_HEAD_MISMATCH",
+   "books_ref": "purchase_register.csv:5",
+   "gstr2b_ref": "gstr2b.csv:3",
+   "gstin": "24XUMXB6970Y1ZG",
+   "invoice_no": "PDT26020105",
+   "invoice_no_raw": "pdt.2602.0105",
+   "books_tax": "30740.82",
+   "gstr2b_tax": "30740.82",
+   "itc_supported_by_2b": "0.00",
+   "at_risk": "30740.82",
+   "action": "vendor_email",
+   "books_taxable": "109788.64",
+   "gstr2b_taxable": "109788.64",
+   "books_igst": "30740.82",
+   "gstr2b_igst": "0.00",
+   "books_cgst": "0.00",
+   "gstr2b_cgst": "15370.41",
+   "books_sgst": "0.00",
+   "gstr2b_sgst": "15370.41",
+   "total_tax_diff": "0.00"
+  },
+  {
+   "id": "PR-6",
+   "category": "DUPLICATE_IN_BOOKS",
+   "books_ref": "purchase_register.csv:6",
+   "gstr2b_ref": null,
+   "gstin": "24XUMXB6970Y1ZG",
+   "invoice_no": "PDT26020105",
+   "invoice_no_raw": "pdt.2602.0105",
+   "books_tax": "30740.82",
+   "gstr2b_tax": null,
+   "itc_supported_by_2b": "0.00",
+   "at_risk": "30740.82",
+   "action": "reversal_entry",
+   "books_taxable": "109788.64",
+   "gstr2b_taxable": null,
+   "books_igst": "30740.82",
+   "gstr2b_igst": null,
+   "books_cgst": "0.00",
+   "gstr2b_cgst": null,
+   "books_sgst": "0.00",
+   "gstr2b_sgst": null,
+   "total_tax_diff": null
+  }
+ ]
+}

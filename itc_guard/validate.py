@@ -10,12 +10,23 @@ import csv
 import io
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
+from zipfile import ZipFile
+
+from openpyxl import load_workbook
 
 from itc_guard.gstin import gstin_problem
-from itc_guard.normalise import ZERO, CellError, norm_gstin, norm_invoice, parse_amount_with_note, parse_date
+from itc_guard.normalise import (
+    ZERO,
+    CellError,
+    aggregate_precision,
+    norm_gstin,
+    norm_invoice,
+    parse_amount_with_note,
+    parse_date,
+)
 
 REQUIRED_COLUMNS = ("gstin", "supplier_name", "invoice_no", "invoice_date", "taxable_value", "igst", "cgst", "sgst")
 OPTIONAL_COLUMNS = ("cess",)
@@ -51,7 +62,7 @@ HEADER_ALIASES: dict[str, str] = {
 }
 
 _HEADER_CURRENCY_PARENS = re.compile(r"\(\s*(?:₹|rs\.?|inr)\s*\)", re.IGNORECASE)
-_HEADER_CURRENCY_WORD = re.compile(r"\b(?:rs\.?|inr)\b", re.IGNORECASE)
+_HEADER_CURRENCY_WORD = re.compile(r"\b(?:rs\.?(?!\w)|inr\b)", re.IGNORECASE)
 _HEADER_SPACES = re.compile(r"\s+")
 
 
@@ -112,6 +123,7 @@ class ParsedRow:
         return (self.gstin, self.invoice_no)
 
     @property
+    @aggregate_precision()
     def tax(self) -> Decimal:
         """IGST + CGST + SGST + Cess (decisions 2, 17). Only meaningful on a valid row."""
         return self.igst + self.cgst + self.sgst + self.cess
@@ -164,6 +176,8 @@ def read_table(path: str | Path) -> Table | StopReason:
             f"{name} is {size:,} bytes; the limit is {MAX_FILE_BYTES:,} bytes (2 MB)",
         )
 
+    if path.suffix.lower() == ".xlsx":
+        return _read_workbook(path)
     raw_bytes = path.read_bytes()
     try:
         text = _decode(raw_bytes)
@@ -182,8 +196,52 @@ def read_table(path: str | Path) -> Table | StopReason:
 
     # Excel row number = record index + 1; a quoted cell spanning lines is still one Excel row.
     numbered = [(i + 1, rec) for i, rec in enumerate(records) if not _is_blank(rec)]  # blank rows skipped (E5)
-    if len(numbered) < 2:
-        return StopReason("empty_file", name, f"{name} has no data rows")
+    return _table_from_records(name, numbered)
+
+
+def _read_workbook(path: Path) -> Table | StopReason:
+    # Read stored cell values. Never execute a formula or read cached formula results.
+    try:
+        with ZipFile(path) as archive:
+            if sum(entry.file_size for entry in archive.infolist()) > 32 * 1024**2:
+                return StopReason(
+                    "workbook_too_large",
+                    path.name,
+                    "Expanded workbook exceeds 32 MiB; save the first sheet as CSV",
+                )
+        workbook = load_workbook(path, read_only=True, data_only=False, keep_links=False)
+        try:
+            sheet = workbook.worksheets[0]
+            sheet.reset_dimensions()
+            numbered = []
+            for number, values in enumerate(sheet.values, 1):
+                cells = []
+                for value in values:
+                    if isinstance(value, datetime) and value.time() == time():
+                        value = value.date()
+                    if isinstance(value, float):
+                        # Convert the workbook's numeric cell to plain decimal text for the common parser.
+                        value = format(Decimal(str(value)), "f")
+                    cells.append("" if value is None else str(value))
+                if not _is_blank(cells):
+                    numbered.append((number, cells))
+                    if len(numbered) > MAX_DATA_ROWS + 1:
+                        break
+        finally:
+            workbook.close()
+    except Exception:
+        # openpyxl and the XML/ZIP readers raise several different parser errors.
+        return StopReason(
+            "malformed_xlsx",
+            path.name,
+            f"{path.name} is not a readable XLSX workbook; re-save it or supply CSV",
+        )
+    return _table_from_records(path.name, numbered)
+
+
+def _table_from_records(name: str, numbered: list[tuple[int, list[str]]]) -> Table | StopReason:
+    if not numbered:
+        return StopReason("empty_file", name, f"{name} has no header")
     _header_row, header = numbered[0]
     data = numbered[1:]
 
@@ -227,8 +285,15 @@ def parse_row(file: str, excel_row: int, raw: dict[str, str]) -> ParsedRow:
     invoice_no = norm_invoice(raw["invoice_no"])
     if not raw["invoice_no"].strip():
         problems.append("invoice_no is empty")
+    elif Path(file).suffix.lower() == ".xlsx" and (
+        raw["invoice_no"].lstrip().startswith("=")
+        or raw["invoice_no"].strip() in ("#REF!", "#VALUE!", "#DIV/0!", "#N/A", "#NAME?", "#NUM!", "#NULL!")
+    ):
+        problems.append("invoice_no contains an Excel formula or error; restore the original identifier as text")
     elif not invoice_no:
         problems.append("invoice_no has no letters or digits")
+    elif re.fullmatch(r"[0-9]+(?:\.[0-9]+)?[Ee][+-]?[0-9]+", raw["invoice_no"].strip()):
+        problems.append("invoice_no is in scientific notation; restore the original digits as text")
 
     invoice_date = None
     try:
@@ -242,7 +307,7 @@ def parse_row(file: str, excel_row: int, raw: dict[str, str]) -> ParsedRow:
     for col in ("taxable_value", *TAX_HEADS):
         cell_text = raw.get(col, "")
         try:
-            value, repaired = parse_amount_with_note(cell_text)
+            value, repaired = parse_amount_with_note("" if col in TAX_HEADS and cell_text.strip() == "-" else cell_text)
             if repaired:
                 currency_repaired = True
         except CellError as e:

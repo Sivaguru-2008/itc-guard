@@ -117,12 +117,16 @@ def test_tool_list_annotations_and_structured_output(mcp_env):
         "post_journal_entry",
     }
     assert set(tools) == expected_names
-    for name in ("load_month", "reconcile", "list_actions", "list_items", "explain_item"):
+    for name in ("list_actions", "list_items", "explain_item"):
         assert tools[name].annotations.read_only_hint is True
-    assert tools["export_report"].annotations.read_only_hint is False
-    assert tools["export_report"].annotations.destructive_hint is False
-    assert tools["export_report"].annotations.idempotent_hint is True
+        assert tools[name].annotations.destructive_hint is False
+        assert tools[name].annotations.idempotent_hint is True
+    for name in ("load_month", "reconcile", "export_report"):
+        assert tools[name].annotations.read_only_hint is False
+        assert tools[name].annotations.destructive_hint is False
+        assert tools[name].annotations.idempotent_hint is True
     for name in ("send_vendor_email", "post_journal_entry"):
+        assert tools[name].annotations.read_only_hint is False
         assert tools[name].annotations.destructive_hint is True
         assert tools[name].annotations.idempotent_hint is True
 

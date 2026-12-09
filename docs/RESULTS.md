@@ -1,6 +1,8 @@
 # ITC Guard — Phase 4B Benchmark & Tuning Results
 
-All runs executed end-to-end through TrueForge (`http://localhost:8790`) + the ITC Guard MCP server (`http://127.0.0.1:8765/mcp`). Paid-tier cost equivalents are computed deterministically from measured tokens (note: `google-gemini` free-tier runs return `cost_usd = null`, i.e., `$0.00` billed).
+> **Status Note (Remediation Sprint):** Sections 1–7 below document the **historical** Phase 4B live benchmark runs executed prior to the QA & Remediation Sprint. Live TrueForge / LLM execution was **BLOCKED** during the QA Remediation Sprint because Gemini / TrueForge credits were unavailable (`HTTP 429`). For current non-LLM verification results (`.\make.ps1 qa-local`), see [`outputs/runs/qa-local-latest.md`](../outputs/runs/qa-local-latest.md) and [`FINAL_PRE_CREDITS_REPORT.md`](../FINAL_PRE_CREDITS_REPORT.md).
+
+All runs below executed end-to-end through TrueForge (`http://localhost:8790`) + the ITC Guard MCP server (`http://127.0.0.1:8765/mcp`). Paid-tier cost equivalents are computed deterministically from measured tokens (note: `google-gemini` free-tier runs return `cost_usd = null`, i.e., `$0.00` billed).
 
 **Pricing sources cited:**
 - Google Gemini Developer API Pricing ([`https://ai.google.dev/gemini-api/docs/pricing`](https://ai.google.dev/gemini-api/docs/pricing)):

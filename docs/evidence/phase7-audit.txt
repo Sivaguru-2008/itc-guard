@@ -1,0 +1,22 @@
+PASS | README setup within ten commands | README blocks [9, 9]; includes both service starts and both registration steps
+PASS | Example credentials | .env.example credential-prefix scan
+PASS | Input card and three sample pairs | README and 3 pairs
+PASS | Ten expected-answer cases | 19 case folders
+PASS | Single-command scorer | README, make.ps1 test, scripts/run_suite.py
+PASS | Input fields and limits | docs/RUBRIC.md
+PASS | Case construction | docs/RUBRIC.md
+PASS | Hand calculation | docs/RUBRIC.md
+PASS | Correctness and tolerance | docs/RUBRIC.md
+PASS | Three hard cases and outcomes | docs/RUBRIC.md
+PASS | Brief and slides | brief 1 pages; slides 6 pages
+PASS | Brief names models tried and used | 14 model IDs
+FAIL | Public GitHub repository | Anonymous visibility unverified
+FAIL | Finale tag or clean release candidate | Tags at HEAD: ; clean=False
+PASS | First commit in build window | 2026-12-04T23:22:47+05:30
+PASS | Full reachable Git history credential scan | 456 objects; flagged IDs: none
+PASS | Synthetic GSTIN marker | 0 files with non-generator-shaped IDs: 
+PASS | Synthetic names and addresses | 11113 supplier fields; 0 files need provenance or address review: 
+PASS | TrueForge model-call route | Direct-client/endpoint hits outside registration and pricing: none
+PASS | Both write approvals | scripts/setup_agent.py agent payload
+PASS | Server rejects unproposed and repeat writes | Registered MCP callbacks, temporary SQLite, restart and repeat: 1 passed in 2.09s
+FAIL | Organizer PDF coverage | Organizer PDF must be supplied and mapped to each criterion before certifying this checklist.

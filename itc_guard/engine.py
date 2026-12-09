@@ -7,8 +7,10 @@ is computed here (AGENTS.md golden rule).
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
+from itc_guard.normalise import aggregate_precision
 from itc_guard.report import Report, compute_totals
 from itc_guard.rules import classify
 from itc_guard.validate import StopReason, parse_table, read_table
@@ -25,12 +27,19 @@ def _normalise_confirmations(
     result: dict[str, str] = {}
     for entry in confirmations:
         if isinstance(entry, Mapping):
-            result[str(entry["item_id"])] = str(entry["choice"])
+            if "item_id" not in entry or "choice" not in entry:
+                raise ValueError("confirmation entry must include 'item_id' and 'choice'")
+            item_id = entry["item_id"]
+            choice = entry["choice"]
+            if item_id is None or choice is None or not str(item_id).strip() or not str(choice).strip():
+                raise ValueError("confirmation 'item_id' and 'choice' must be non-empty")
+            result[str(item_id)] = str(choice)
         else:
             result[str(entry)] = "confirm"
     return result
 
 
+@aggregate_precision()
 def run(
     register_path: str | Path,
     gstr2b_path: str | Path,
@@ -49,6 +58,14 @@ def run(
     register_path, gstr2b_path = Path(register_path), Path(gstr2b_path)
     files = {"register": register_path.name, "gstr2b": gstr2b_path.name}
 
+    if register_path.exists() and gstr2b_path.exists() and register_path.samefile(gstr2b_path):
+        stop = StopReason(
+            "same_file",
+            register_path.name,
+            "Supply two separate files, one for books and one for GSTR-2B",
+        )
+        return Report(status="stopped", files=files, stop=stop)
+
     tables = []
     for path in (register_path, gstr2b_path):
         table = read_table(path)
@@ -59,6 +76,17 @@ def run(
 
     books = parse_table(register)
     g2b = parse_table(gstr2b)
+    months = {(r.invoice_date.year, r.invoice_date.month) for r in (*books, *g2b) if r.valid}
+    if len(months) > 1:
+
+        def note_month(row):
+            if not row.valid:
+                return row
+            note = f"input spans multiple months; {row.invoice_date:%Y-%m} processed as supplied"
+            return replace(row, notes=(*row.notes, note))
+
+        books = [note_month(row) for row in books]
+        g2b = [note_month(row) for row in g2b]
     conf = _normalise_confirmations(confirmations)
     items = classify(books, g2b, conf)
 

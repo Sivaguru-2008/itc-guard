@@ -1,0 +1,2 @@
+gstin,supplier_name,invoice_no,invoice_date,taxable_value,igst,cgst,cess
+27XKUXU4333X9ZC,Stop Test,INV-1,2026-11-05,1000.00,0,90.00,0

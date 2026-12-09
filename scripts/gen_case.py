@@ -912,9 +912,8 @@ def build_case(
         gstr2b_csv = to_csv(g2b, [h for h in cols if h != "cgst"], portal_headers=portal_headers)
         expected = stopped_report(GSTR2B, "missing_column", "gstr2b.csv is missing column cgst")
     elif stop == "empty":
-        hdr = [PORTAL_HEADER_MAP[c] if portal_headers else c for c in cols]
-        register_csv = ",".join(hdr) + "\n"
-        expected = stopped_report(REGISTER, "empty_file", "purchase_register.csv has no data rows")
+        register_csv = ""
+        expected = stopped_report(REGISTER, "empty_file", "purchase_register.csv has no header")
     elif stop == "too_many_rows":
         expected = stopped_report(REGISTER, "too_many_rows", f"purchase_register.csv has {len(books)} rows")
     else:

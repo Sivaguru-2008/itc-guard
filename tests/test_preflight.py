@@ -1,0 +1,185 @@
+"""Tests for scripts/preflight.py (--local, --json, secret hygiene, and non-PASS skip semantics)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+
+from itc_guard.audit import verify_chain
+from itc_guard.store import ITCStore
+from scripts import preflight
+from scripts.setup_agent import validate_static_config
+
+
+def test_preflight_local_never_leaks_secrets_and_reports_skip_not_pass(tmp_path: Path, monkeypatch):
+    secret_token = "SECRET_TOKEN_XYZ_98765"
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "TRUEFORGE_BASE_URL=http://127.0.0.1:59991",
+                f"TRUEFORGE_TOKEN={secret_token}",
+                "ITC_MODEL=google-gemini/gemini-3-5-flash-lite",
+                "ITC_MCP_URL=http://127.0.0.1:59992/mcp",
+                "ITC_VIEWER_URL=http://127.0.0.1:59993",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    db_path = tmp_path / "clean.db"
+    ITCStore(db_path)  # empty fresh DB + checkpoint
+    empty_inputs = tmp_path / "inputs"
+    empty_inputs.mkdir()
+
+    # Clear process env overrides so env_file drives the check cleanly
+    for k in ("TRUEFORGE_BASE_URL", "TRUEFORGE_TOKEN", "ITC_MODEL", "ITC_MCP_URL", "ITC_VIEWER_URL", "ITC_DB_PATH"):
+        monkeypatch.delenv(k, raising=False)
+
+    # Mock httpx.get to avoid real network waits / side effects
+    def fake_get(*_a, **_kw):
+        raise httpx.ConnectError("mocked offline")
+
+    monkeypatch.setattr(preflight.httpx, "get", fake_get)
+
+    code, payload = preflight.run_preflight(
+        [
+            "--local",
+            "--json",
+            "--env-file",
+            str(env_file),
+            "--db",
+            str(db_path),
+            "--inputs-dir",
+            str(empty_inputs),
+        ]
+    )
+    rendered = json.dumps(payload)
+    assert secret_token not in rendered
+    assert code == 0
+    assert payload["overall_ok"] is True
+
+    by_name = {c["name"]: c for c in payload["checks"]}
+    assert by_name["Static config & env"]["status"] == "PASS"
+    assert by_name["MCP contract (in-process)"]["status"] == "PASS"
+    assert by_name["Launcher ipv4first & allowlist"]["status"] == "PASS"
+    assert by_name["Demo DB clean"]["status"] == "PASS"
+    assert by_name["Audit verify OK"]["status"] == "PASS"
+    assert by_name["ITC_MODEL trivial turn"]["status"] == "SKIP"
+    assert by_name["TrueForge up"]["status"] == "SKIP"
+    assert by_name["Viewer up"]["status"] == "SKIP"
+
+
+def test_preflight_skip_llm_marks_skip_not_pass_and_fails_invalid_model(tmp_path: Path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "TRUEFORGE_BASE_URL=http://127.0.0.1:59991\nITC_MODEL=bad_model_no_slash\nITC_MCP_URL=http://127.0.0.1:59992/mcp\n",
+        encoding="utf-8",
+    )
+    for k in ("TRUEFORGE_BASE_URL", "TRUEFORGE_TOKEN", "ITC_MODEL", "ITC_MCP_URL", "ITC_VIEWER_URL", "ITC_DB_PATH"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(preflight.httpx, "get", lambda *_a, **_kw: (_ for _ in ()).throw(httpx.ConnectError("down")))
+
+    code, payload = preflight.run_preflight(["--local", "--env-file", str(env_file), "--db", str(tmp_path / "none.db")])
+    assert code == 1
+    by_name = {c["name"]: c for c in payload["checks"]}
+    assert by_name["Static config & env"]["status"] == "FAIL"
+    assert by_name["ITC_MODEL trivial turn"]["status"] == "SKIP"
+
+
+def test_preflight_detects_missing_checkpoint_and_model_drift(tmp_path: Path, monkeypatch):
+    # Create an uncheckpointed legacy audit DB and ensure preflight --local catches it
+    db_path = tmp_path / "legacy.db"
+    st = ITCStore(db_path)
+    st.log_audit("reconcile", {"x": 1}, "ok", "ds1")
+    db_path.with_name(f"{db_path.name}.audit_checkpoint.json").unlink()
+    ok, _, _ = verify_chain(db_path)
+    assert not ok
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "TRUEFORGE_BASE_URL=http://127.0.0.1:59991\nITC_MODEL=google-gemini/gemini-3-5-flash-lite\nITC_MCP_URL=http://127.0.0.1:59992/mcp\n",
+        encoding="utf-8",
+    )
+    for k in ("TRUEFORGE_BASE_URL", "TRUEFORGE_TOKEN", "ITC_MODEL", "ITC_MCP_URL", "ITC_VIEWER_URL", "ITC_DB_PATH"):
+        monkeypatch.delenv(k, raising=False)
+
+    # Simulate reachable TrueForge reporting a DIFFERENT model (model drift!)
+    class _FakeResp:
+        status_code = 200
+
+    monkeypatch.setattr(
+        preflight.httpx,
+        "get",
+        lambda url, **_kw: (
+            _FakeResp() if "/api/v1/agents" in url else (_ for _ in ()).throw(httpx.ConnectError("down"))
+        ),
+    )
+
+    fake_agent = SimpleNamespace(
+        name="itc-guard",
+        manifest=SimpleNamespace(
+            model=SimpleNamespace(name="google-gemini/gemini-3-1-flash-lite-preview"),
+            mcp_servers=[
+                SimpleNamespace(
+                    name="itc-guard", require_approval_for_tools=["send_vendor_email", "post_journal_entry"]
+                )
+            ],
+            instructions=(Path(__file__).resolve().parent.parent / "agent" / "instructions.md").read_text(
+                encoding="utf-8"
+            ),
+            config=SimpleNamespace(iteration_limit=30),
+        ),
+    )
+
+    class _FakeTF:
+        def __init__(self, **_kw):
+            self.settings = SimpleNamespace(mcp_servers=SimpleNamespace(list=lambda: []))
+            self.agents = SimpleNamespace(list=lambda **_kw: [fake_agent])
+
+    import trueforge_sdk
+
+    monkeypatch.setattr(trueforge_sdk, "TrueForge", _FakeTF)
+
+    code, payload = preflight.run_preflight(["--local", "--env-file", str(env_file), "--db", str(db_path)])
+    assert code == 1
+    by_name = {c["name"]: c for c in payload["checks"]}
+    assert by_name["Audit verify OK"]["status"] == "FAIL"
+    assert by_name["Agent spec matches setup_agent"]["status"] == "FAIL"
+    assert "gemini-3-1-flash-lite-preview" in by_name["Agent spec matches setup_agent"]["detail"]
+
+
+def test_validate_static_config_and_cli_validate_only(tmp_path: Path):
+    import pytest
+
+    with pytest.raises(ValueError, match="provider"):
+        validate_static_config(
+            base_url="http://localhost:8790", mcp_url="http://127.0.0.1:8765/mcp", model_name="noslash"
+        )
+    with pytest.raises(ValueError, match="http"):
+        validate_static_config(base_url="ftp://localhost:8790", mcp_url="http://127.0.0.1:8765/mcp", model_name="g/m")
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "TRUEFORGE_BASE_URL=http://localhost:8790\nITC_MODEL=google-gemini/gemini-3-5-flash-lite\nITC_MCP_URL=http://127.0.0.1:8765/mcp\n",
+        encoding="utf-8",
+    )
+    import subprocess
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(Path(__file__).resolve().parent.parent / "scripts" / "setup_agent.py"),
+            "--validate-only",
+            "--env-file",
+            str(env_file),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0
+    assert "validated config for agent 'itc-guard'" in proc.stdout

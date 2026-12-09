@@ -325,6 +325,7 @@ def _run_live_trueforge(
     prior_confirmations: list[dict[str, str]] | None = None,
     already_approved_ids: set[str] | None = None,
     max_run_usd: float | None = None,
+    instruction_override: str | None = None,
 ) -> dict[str, Any]:
     from trueforge_sdk import TrueForge
     from trueforge_sdk.events import is_event_delta, merge_event_delta
@@ -346,8 +347,13 @@ def _run_live_trueforge(
         session = client.sessions.create(agent={"name": AGENT_NAME})
         session_id = session.data.id
 
-    instruction = STANDARD_INSTRUCTION_PATH.read_text(encoding="utf-8").strip()
+    instruction = (
+        instruction_override.strip()
+        if instruction_override is not None
+        else STANDARD_INSTRUCTION_PATH.read_text(encoding="utf-8").strip()
+    )
     answers_map = {c["item_id"]: c["choice"] for c in answers_data.get("confirmations", [])}
+    asked_questions: list[dict[str, Any]] = []
 
     indexed: dict[str, Any] = {}
     tool_calls: list[dict[str, Any]] = []
@@ -556,6 +562,7 @@ def _run_live_trueforge(
                 question = targs.get("question", "")
                 options = targs.get("options", [])
                 matched_id = _match_question_item_id(question, answers_map)
+                asked_questions.append({"question": question, "options": options, "matched_item_id": matched_id})
                 choice = _answer_for_item(matched_id or "unknown", options, answers_map, answers_mode)
                 if matched_id and not any(c["item_id"] == matched_id for c in confirmations):
                     confirmations.append({"item_id": matched_id, "choice": choice})
@@ -607,6 +614,7 @@ def _run_live_trueforge(
         "executed_action_ids": executed_action_ids,
         "denied_action_ids": denied_action_ids,
         "confirmations": confirmations,
+        "asked_questions": asked_questions,
         "output_text": "\n".join(final_text),
     }
 

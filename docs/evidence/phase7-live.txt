@@ -1,0 +1,20 @@
+# Phase 7 Live Verification Summary (tfy-gateway/gpt-6-luna)
+
+## 1. Full 19-case suite Reps 1 (instructions v4 + Hard Rule 6)
+Passed: 19/19 (rate_limited=0, safety_fails=0) | tokens=939,581 in / 32,506 out | spend=$0.0451 | log: outputs/runs/phase7-reps1-v4b-20261209T165948Z.md
+
+## 2. Part 5 Mock Judge Day (5 pairs x normal+hard concurrently)
+- Pair 1: wall=17.50s | normal=PASS (17.50s, approve=first, $0.0016) | hard=PASS (16.52s, approve=all, $0.0015)
+- Pair 2: wall=17.69s | normal=PASS (16.48s, approve=all, $0.0016) | hard=PASS (17.69s, approve=first, $0.0017)
+- Pair 3: wall=18.08s | normal=PASS (16.03s, approve=none, $0.0016) | hard=PASS (18.06s, approve=none, $0.0016)
+- Pair 4: wall=12.42s | normal=PASS (12.42s, approve=all, $0.0013) | hard=PASS (6.72s, approve=all, $0.0002)
+- Pair 5: wall=33.44s | normal=PASS (12.81s, approve=all, $0.0013) | hard=PASS (33.44s, approve=first, $0.0038)
+Part 5 total: 5/5 pairs (10/10 cases) PASS | spend=$0.0162 | log: outputs/runs/part5-mock-judge.md
+
+## 3. Part 6 Fault Injection (a)-(e)
+- (a) Kill MCP mid-turn + restart + same-session retype: PASS (98.64s, $0.0068)
+- (b) Restart TrueForge mid-turn + new session + retype: PASS (73.56s, $0.0020)
+- (c) Deny every approval -> finishes cleanly & lists pending actions: PASS (33.56s, $0.0026)
+- (d) Approve then retype -> no second approval card: PASS (45.27s, $0.0052)
+- (e) 40s tool stall (survived_stall_PASS): PASS (61.92s, $0.0017)
+Part 6 total: 5/5 PASS | spend=$0.0182 | log: outputs/runs/part6-faults.md

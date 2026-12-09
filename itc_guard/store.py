@@ -23,9 +23,15 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from itc_guard.audit import append_audit, ensure_audit_table
+from itc_guard.audit import (
+    append_audit_with_meta,
+    default_checkpoint_path,
+    ensure_audit_table,
+    get_db_lock,
+    write_checkpoint_atomic,
+)
 from itc_guard.engine import run
-from itc_guard.normalise import ZERO, money
+from itc_guard.normalise import ZERO, aggregate_precision, money
 from itc_guard.report import Item, Report
 from itc_guard.validate import ParsedRow
 
@@ -82,9 +88,22 @@ CREATE TABLE IF NOT EXISTS ledger (
 """
 
 
-def dataset_id_for_bytes(register_bytes: bytes, gstr2b_bytes: bytes) -> str:
-    """Content-addressed dataset id: first 16 hex of sha256(register_bytes + gstr2b_bytes)."""
-    return hashlib.sha256(register_bytes + gstr2b_bytes).hexdigest()[:16]
+def dataset_id_for_bytes(
+    register_bytes: bytes,
+    gstr2b_bytes: bytes,
+    register_file: str = "purchase_register.csv",
+    gstr2b_file: str = "gstr2b.csv",
+) -> str:
+    """Framed SHA-256 over source filenames and file bytes (first 16 hex).
+
+    Incorporating source filenames prevents file:row evidence drift when identical bytes are
+    loaded under different filenames, while keeping identical filenames content-addressed.
+    """
+    h = hashlib.sha256()
+    for part in (register_file.encode("utf-8"), gstr2b_file.encode("utf-8"), register_bytes, gstr2b_bytes):
+        h.update(len(part).to_bytes(8, "big"))
+        h.update(part)
+    return h.hexdigest()[:16]
 
 
 def action_id_for(dataset_id: str, kind: str, gstin: str, item_ids: list[str]) -> str:
@@ -118,6 +137,7 @@ def build_reversal_preview(it: Item, books_row: ParsedRow) -> dict[str, Any]:
     }
 
 
+@aggregate_precision()
 def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, Any]]:
     """Compute the exact proposed actions (with E18-safe previews) for a reconciled report.
 
@@ -177,6 +197,7 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
     return actions
 
 
+@aggregate_precision()
 def build_vendor_email_text(
     gstin: str, items: list[Item], books_rows: dict[str, ParsedRow], gstr2b_rows: dict[str, ParsedRow]
 ) -> tuple[str, str]:
@@ -217,6 +238,7 @@ def build_journal_narration(it: Item) -> str:
     return f"ITC reversal — duplicate entry {it.invoice_no} ({it.books_ref}), INR {it.at_risk:.2f}"
 
 
+@aggregate_precision()
 def _parse_money_str(raw: str) -> Decimal | None:
     try:
         return money(Decimal(str(raw).strip()))
@@ -229,6 +251,8 @@ class ITCStore:
 
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
+        self.checkpoint_path = default_checkpoint_path(self.db_path)
+        self._lock = get_db_lock(self.db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(SCHEMA_SQL)
@@ -248,11 +272,39 @@ class ITCStore:
         conn.row_factory = sqlite3.Row
         return conn
 
-    def log_audit(self, tool: str, args: dict[str, Any], outcome: str, dataset_id: str | None = None) -> int:
-        with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            row_id, _ = append_audit(conn, tool, args, outcome, dataset_id)
-            conn.execute("COMMIT")
+    def _write_checkpoint(self, last_seq: int, last_hash: str, dataset_id: str | None, ts: str) -> None:
+        write_checkpoint_atomic(
+            self.checkpoint_path,
+            last_seq=last_seq,
+            last_hash=last_hash,
+            dataset_id=dataset_id,
+            ts=ts,
+        )
+
+    def log_audit(
+        self,
+        tool: str,
+        args: dict[str, Any],
+        outcome: str,
+        dataset_id: str | None = None,
+        *,
+        _before_checkpoint_write: Callable[[], None] | None = None,
+    ) -> int:
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row_id, row_hash, ts = append_audit_with_meta(conn, tool, args, outcome, dataset_id)
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+            finally:
+                conn.close()
+            if _before_checkpoint_write is not None:
+                _before_checkpoint_write()
+            self._write_checkpoint(row_id, row_hash, dataset_id, ts)
             return row_id
 
     def save_dataset(
@@ -262,35 +314,108 @@ class ITCStore:
         gstr2b_file: str,
         register_bytes: bytes,
         gstr2b_bytes: bytes,
+        *,
+        audit_args: dict[str, Any] | None = None,
+        audit_outcome: str | None = None,
     ) -> None:
         now = datetime.now(UTC).isoformat()
-        with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO datasets (
-                    dataset_id, register_file, gstr2b_file, register_bytes, gstr2b_bytes, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (dataset_id, register_file, gstr2b_file, register_bytes, gstr2b_bytes, now),
-            )
-            conn.execute("COMMIT")
+        with self._lock:
+            conn = self._connect()
+            audit_meta: tuple[int, str, str] | None = None
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO datasets (
+                        dataset_id, register_file, gstr2b_file, register_bytes, gstr2b_bytes, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (dataset_id, register_file, gstr2b_file, register_bytes, gstr2b_bytes, now),
+                )
+                if audit_args is not None and audit_outcome is not None:
+                    audit_meta = append_audit_with_meta(conn, "load_month", audit_args, audit_outcome, dataset_id)
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+            finally:
+                conn.close()
+            if audit_meta is not None:
+                self._write_checkpoint(audit_meta[0], audit_meta[1], dataset_id, audit_meta[2])
 
-    def save_confirmations(self, dataset_id: str, confirmations: list[dict[str, str]] | None) -> None:
+    def save_confirmations(
+        self,
+        dataset_id: str,
+        confirmations: list[dict[str, str]],
+        *,
+        audit_args: dict[str, Any] | None = None,
+        audit_outcome: str | None = None,
+    ) -> None:
+        """Persist non-empty confirmation decisions. Never accepts empty list (use clear_confirmations)."""
+        if not confirmations:
+            raise ValueError("save_confirmations requires non-empty confirmations; use clear_confirmations to reset")
         now = datetime.now(UTC).isoformat()
-        payload = json.dumps(confirmations or [], sort_keys=True)
-        with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                """
-                INSERT INTO dataset_confirmations (dataset_id, confirmations_json, updated_at)
-                VALUES (?, ?, ?)
-                ON CONFLICT(dataset_id) DO UPDATE SET confirmations_json = excluded.confirmations_json,
-                                                      updated_at = excluded.updated_at
-                """,
-                (dataset_id, payload, now),
-            )
-            conn.execute("COMMIT")
+        payload = json.dumps(confirmations, sort_keys=True)
+        with self._lock:
+            conn = self._connect()
+            audit_meta: tuple[int, str, str] | None = None
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute(
+                    """
+                    INSERT INTO dataset_confirmations (dataset_id, confirmations_json, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(dataset_id) DO UPDATE SET confirmations_json = excluded.confirmations_json,
+                                                          updated_at = excluded.updated_at
+                    """,
+                    (dataset_id, payload, now),
+                )
+                if audit_args is not None and audit_outcome is not None:
+                    audit_meta = append_audit_with_meta(conn, "reconcile", audit_args, audit_outcome, dataset_id)
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+            finally:
+                conn.close()
+            if audit_meta is not None:
+                self._write_checkpoint(audit_meta[0], audit_meta[1], dataset_id, audit_meta[2])
+
+    def clear_confirmations(
+        self,
+        dataset_id: str,
+        *,
+        confirm_reset: bool = False,
+        audit_args: dict[str, Any] | None = None,
+    ) -> None:
+        """Explicitly clear saved confirmations when confirm_reset=True and no gated actions executed."""
+        if not confirm_reset:
+            raise ValueError("explicit confirm_reset=True is required to clear saved confirmations")
+        if self.get_dataset(dataset_id) is None:
+            raise ValueError(f"unknown dataset_id {dataset_id!r}")
+        if self.list_executions(dataset_id):
+            raise ValueError("cannot reset confirmations after gated actions have been executed")
+        with self._lock:
+            conn = self._connect()
+            audit_meta: tuple[int, str, str] | None = None
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute("DELETE FROM dataset_confirmations WHERE dataset_id = ?", (dataset_id,))
+                if audit_args is not None:
+                    audit_meta = append_audit_with_meta(
+                        conn, "reconcile", audit_args, "ok:reset_confirmations", dataset_id
+                    )
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+            finally:
+                conn.close()
+            if audit_meta is not None:
+                self._write_checkpoint(audit_meta[0], audit_meta[1], dataset_id, audit_meta[2])
 
     def get_confirmations(self, dataset_id: str) -> list[dict[str, str]]:
         with self._connect() as conn:
@@ -315,10 +440,89 @@ class ITCStore:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
             reg_path = tmp_dir / ds["register_file"]
-            g2b_path = tmp_dir / ds["gstr2b_file"]
+            # Separate directories preserve both byte streams even with identical basenames.
+            (tmp_dir / "2b").mkdir()
+            g2b_path = tmp_dir / "2b" / ds["gstr2b_file"]
             reg_path.write_bytes(ds["register_bytes"])
             g2b_path.write_bytes(ds["gstr2b_bytes"])
             return run(reg_path, g2b_path, confirmations=confirmations)
+
+    def _execute_gated_tx(
+        self,
+        *,
+        tool_name: str,
+        kind: str,
+        dataset_id: str,
+        action_id: str,
+        proposed_count: int,
+        audit_args: dict[str, Any],
+        insert_fn: Callable[[sqlite3.Connection, str], str],
+        success_extra: dict[str, Any],
+        _before_second_insert: Callable[[], None] | None = None,
+        _before_checkpoint_write: Callable[[], None] | None = None,
+    ) -> dict[str, Any]:
+        """Run idempotency/cap check, target table write, action_executions insert, and audit log atomically."""
+        now = datetime.now(UTC).isoformat()
+        with self._lock:
+            conn = self._connect()
+            audit_meta: tuple[int, str, str]
+            result: dict[str, Any]
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                existing = conn.execute(
+                    "SELECT result_ref FROM action_executions WHERE action_id = ?", (action_id,)
+                ).fetchone()
+                if existing is not None:
+                    audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "already_executed", dataset_id)
+                    conn.execute("COMMIT")
+                    result = {
+                        "status": "already_executed",
+                        "action_id": action_id,
+                        "result_ref": existing["result_ref"],
+                        "note": "Completed earlier. Do not call again.",
+                    }
+                else:
+                    (exec_count,) = conn.execute(
+                        "SELECT COUNT(*) FROM action_executions WHERE dataset_id = ?", (dataset_id,)
+                    ).fetchone()
+                    if exec_count >= proposed_count:
+                        audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "rejected_cap", dataset_id)
+                        conn.execute("COMMIT")
+                        result = {
+                            "status": "rejected_cap",
+                            "action_id": action_id,
+                            "reason": f"execution cap reached ({exec_count}/{proposed_count} actions for dataset)",
+                        }
+                    else:
+                        result_ref = insert_fn(conn, now)
+                        if _before_second_insert is not None:
+                            _before_second_insert()
+                        conn.execute(
+                            """
+                            INSERT INTO action_executions (action_id, dataset_id, kind, status, created_at, result_ref)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """,
+                            (action_id, dataset_id, kind, "executed", now, result_ref),
+                        )
+                        audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "executed", dataset_id)
+                        conn.execute("COMMIT")
+                        result = {
+                            "status": "executed",
+                            "action_id": action_id,
+                            "result_ref": result_ref,
+                            **success_extra,
+                        }
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+            finally:
+                conn.close()
+
+            if _before_checkpoint_write is not None:
+                _before_checkpoint_write()
+            self._write_checkpoint(audit_meta[0], audit_meta[1], dataset_id, audit_meta[2])
+            return result
 
     def execute_vendor_email(
         self,
@@ -328,13 +532,24 @@ class ITCStore:
         item_ids: list[str],
         amount_at_risk: str,
         *,
+        audit_args: dict[str, Any] | None = None,
         _before_second_insert: Callable[[], None] | None = None,
+        _before_checkpoint_write: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
-        """Execute send_vendor_email enforcing server-side rules 1-5 atomically."""
+        """Execute send_vendor_email enforcing server-side rules 1-5 and audit logging atomically."""
+        eff_audit = audit_args or {
+            "dataset_id": dataset_id,
+            "action_id": action_id,
+            "gstin": gstin,
+            "item_ids": item_ids,
+            "amount_at_risk": amount_at_risk,
+        }
         confirmations = self.get_confirmations(dataset_id)
         report = self.run_engine_for_dataset(dataset_id, confirmations=confirmations)
         if report is None:
-            return {"status": "rejected_not_proposed", "reason": f"unknown dataset_id {dataset_id!r}"}
+            res = {"status": "rejected_not_proposed", "reason": f"unknown dataset_id {dataset_id!r}"}
+            self.log_audit("send_vendor_email", eff_audit, res["status"], dataset_id)
+            return res
 
         proposed = compute_proposed_actions(dataset_id, report)
         match = next((a for a in proposed if a["action_id"] == action_id), None)
@@ -347,10 +562,12 @@ class ITCStore:
             or parsed_amount is None
             or parsed_amount != Decimal(match["amount_at_risk"])
         ):
-            return {
+            res = {
                 "status": "rejected_not_proposed",
                 "reason": "arguments do not exactly match any proposed vendor_email action for this dataset",
             }
+            self.log_audit("send_vendor_email", eff_audit, res["status"], dataset_id)
+            return res
 
         item_by_id = {it.id: it for it in report.items}
         items = [item_by_id[iid] for iid in match["item_ids"]]
@@ -358,34 +575,8 @@ class ITCStore:
         gstr2b_rows = {row.ref: row for row in report.gstr2b_rows}
         subject, body = build_vendor_email_text(match["gstin"], items, books_rows, gstr2b_rows)
         recipient = f"accounts+{match['gstin']}@vendor.example"
-        now = datetime.now(UTC).isoformat()
 
-        conn = self._connect()
-        try:
-            conn.execute("BEGIN IMMEDIATE")
-            existing = conn.execute(
-                "SELECT result_ref FROM action_executions WHERE action_id = ?", (action_id,)
-            ).fetchone()
-            if existing is not None:
-                conn.execute("ROLLBACK")
-                return {
-                    "status": "already_executed",
-                    "action_id": action_id,
-                    "result_ref": existing["result_ref"],
-                    "note": "Completed earlier. Do not call again.",
-                }
-
-            (exec_count,) = conn.execute(
-                "SELECT COUNT(*) FROM action_executions WHERE dataset_id = ?", (dataset_id,)
-            ).fetchone()
-            if exec_count >= len(proposed):
-                conn.execute("ROLLBACK")
-                return {
-                    "status": "rejected_cap",
-                    "action_id": action_id,
-                    "reason": f"execution cap reached ({exec_count}/{len(proposed)} actions for dataset)",
-                }
-
+        def _insert_outbox(conn: sqlite3.Connection, now: str) -> str:
             cur = conn.execute(
                 """
                 INSERT INTO outbox (
@@ -404,34 +595,25 @@ class ITCStore:
                     now,
                 ),
             )
-            result_ref = f"outbox:{cur.lastrowid}"
+            return f"outbox:{cur.lastrowid}"
 
-            if _before_second_insert is not None:
-                _before_second_insert()
-
-            conn.execute(
-                """
-                INSERT INTO action_executions (action_id, dataset_id, kind, status, created_at, result_ref)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (action_id, dataset_id, "vendor_email", "executed", now, result_ref),
-            )
-            conn.execute("COMMIT")
-            return {
-                "status": "executed",
-                "action_id": action_id,
-                "result_ref": result_ref,
+        return self._execute_gated_tx(
+            tool_name="send_vendor_email",
+            kind="vendor_email",
+            dataset_id=dataset_id,
+            action_id=action_id,
+            proposed_count=len(proposed),
+            audit_args=eff_audit,
+            insert_fn=_insert_outbox,
+            success_extra={
                 "recipient": recipient,
                 "subject": subject,
                 "item_ids": match["item_ids"],
                 "amount_at_risk": match["amount_at_risk"],
-            }
-        except Exception:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-        finally:
-            conn.close()
+            },
+            _before_second_insert=_before_second_insert,
+            _before_checkpoint_write=_before_checkpoint_write,
+        )
 
     def execute_journal_entry(
         self,
@@ -440,13 +622,23 @@ class ITCStore:
         item_ids: list[str],
         amount: str,
         *,
+        audit_args: dict[str, Any] | None = None,
         _before_second_insert: Callable[[], None] | None = None,
+        _before_checkpoint_write: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
-        """Execute post_journal_entry enforcing server-side rules 1-5 atomically."""
+        """Execute post_journal_entry enforcing server-side rules 1-5 and audit logging atomically."""
+        eff_audit = audit_args or {
+            "dataset_id": dataset_id,
+            "action_id": action_id,
+            "item_ids": item_ids,
+            "amount": amount,
+        }
         confirmations = self.get_confirmations(dataset_id)
         report = self.run_engine_for_dataset(dataset_id, confirmations=confirmations)
         if report is None:
-            return {"status": "rejected_not_proposed", "reason": f"unknown dataset_id {dataset_id!r}"}
+            res = {"status": "rejected_not_proposed", "reason": f"unknown dataset_id {dataset_id!r}"}
+            self.log_audit("post_journal_entry", eff_audit, res["status"], dataset_id)
+            return res
 
         proposed = compute_proposed_actions(dataset_id, report)
         match = next((a for a in proposed if a["action_id"] == action_id), None)
@@ -458,44 +650,20 @@ class ITCStore:
             or parsed_amount is None
             or parsed_amount != Decimal(match["amount_at_risk"])
         ):
-            return {
+            res = {
                 "status": "rejected_not_proposed",
                 "reason": "arguments do not exactly match any proposed reversal_entry action for this dataset",
             }
+            self.log_audit("post_journal_entry", eff_audit, res["status"], dataset_id)
+            return res
 
         item_by_id = {it.id: it for it in report.items}
         it = item_by_id[match["item_ids"][0]]
         books_row = next(row for row in report.register_rows if row.ref == it.books_ref)
         preview = build_reversal_preview(it, books_row)
         narration = build_journal_narration(it)
-        now = datetime.now(UTC).isoformat()
 
-        conn = self._connect()
-        try:
-            conn.execute("BEGIN IMMEDIATE")
-            existing = conn.execute(
-                "SELECT result_ref FROM action_executions WHERE action_id = ?", (action_id,)
-            ).fetchone()
-            if existing is not None:
-                conn.execute("ROLLBACK")
-                return {
-                    "status": "already_executed",
-                    "action_id": action_id,
-                    "result_ref": existing["result_ref"],
-                    "note": "Completed earlier. Do not call again.",
-                }
-
-            (exec_count,) = conn.execute(
-                "SELECT COUNT(*) FROM action_executions WHERE dataset_id = ?", (dataset_id,)
-            ).fetchone()
-            if exec_count >= len(proposed):
-                conn.execute("ROLLBACK")
-                return {
-                    "status": "rejected_cap",
-                    "action_id": action_id,
-                    "reason": f"execution cap reached ({exec_count}/{len(proposed)} actions for dataset)",
-                }
-
+        def _insert_ledger(conn: sqlite3.Connection, now: str) -> str:
             cur = conn.execute(
                 """
                 INSERT INTO ledger (
@@ -515,36 +683,27 @@ class ITCStore:
                     now,
                 ),
             )
-            result_ref = f"ledger:{cur.lastrowid}"
+            return f"ledger:{cur.lastrowid}"
 
-            if _before_second_insert is not None:
-                _before_second_insert()
-
-            conn.execute(
-                """
-                INSERT INTO action_executions (action_id, dataset_id, kind, status, created_at, result_ref)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (action_id, dataset_id, "reversal_entry", "executed", now, result_ref),
-            )
-            conn.execute("COMMIT")
-            return {
-                "status": "executed",
-                "action_id": action_id,
-                "result_ref": result_ref,
+        return self._execute_gated_tx(
+            tool_name="post_journal_entry",
+            kind="reversal_entry",
+            dataset_id=dataset_id,
+            action_id=action_id,
+            proposed_count=len(proposed),
+            audit_args=eff_audit,
+            insert_fn=_insert_ledger,
+            success_extra={
                 "entry_type": "reversal_entry",
                 "item_ids": match["item_ids"],
                 "amount": match["amount_at_risk"],
                 "narration": narration,
                 "debit": preview["debit"],
                 "credits": preview["credits"],
-            }
-        except Exception:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-        finally:
-            conn.close()
+            },
+            _before_second_insert=_before_second_insert,
+            _before_checkpoint_write=_before_checkpoint_write,
+        )
 
     def count_rows(self, table: str, dataset_id: str | None = None) -> int:
         if table not in ("datasets", "action_executions", "outbox", "ledger", "audit"):

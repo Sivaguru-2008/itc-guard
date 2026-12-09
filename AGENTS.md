@@ -212,6 +212,15 @@ Makefile or make.ps1
     changed); every candidate 2B row it held (if not claimed by another confirmed item) becomes
     `MISSING_IN_BOOKS`.
 
+### Phase 7 lead decisions (supersede earlier wording)
+
+23. Accept two separate CSV or XLSX files with any names. Read the first worksheet with openpyxl, including native numbers and dates. Passing one file twice stops with a request for two separate files.
+24. Indian day-first dates include DD/MM/YYYY and D/M/YYYY. Excel date cells are valid. Impossible or indeterminate dates are INVALID_ROW. A date outside the supplied month is processed and flagged in the reason.
+25. Accept Western and Indian comma grouping. A blank or a single hyphen in a tax head means zero. Other nonnumeric amounts are invalid.
+26. For otherwise eligible candidates, numeric invoice numbers differing only in leading zeros qualify as probable regardless of the number of zeros. Ties still require a choice. Never make an exact match by stripping leading zeros.
+27. A valid header with zero records is a valid dataset side. Zero bytes or no header still stops, as do malformed inputs and existing size, required-column and row limits.
+28. The final on-screen message lists every non-matched item, category, source refs, amount at risk and action, including denied or pending actions. Paginate long lists at 1280 px.
+
 ### Engineer's choices, confirmed (Phase 2b, decision 21)
 
 Cases the spec and decisions 1–11 do not settle. The rubric (`docs/RUBRIC.md`) states each one.

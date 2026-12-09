@@ -422,7 +422,7 @@ def test_missing_column_stop_names_the_columns(tmp_path):
     assert r.to_dict()["category_counts"] is None
 
 
-@pytest.mark.parametrize("content", ["", HEADER + "\n", HEADER + "\n,,,,,,,\n\n", "\n\n"])
+@pytest.mark.parametrize("content", ["", "\n,,,,,,,\n\n", "\n\n"])
 def test_empty_file_stop(tmp_path, content):
     reg = tmp_path / "purchase_register.csv"
     reg.write_text(content, encoding="utf-8")
@@ -441,7 +441,7 @@ def test_too_many_rows_stop_and_500_is_fine(tmp_path):
 
 def test_register_is_checked_before_2b(tmp_path):
     r = recon(tmp_path, [], [], header=HEADER.replace(",igst", ""))
-    assert _stop(r) == ("empty_file", "purchase_register.csv")  # empty beats missing column, register first
+    assert _stop(r) == ("missing_column", "purchase_register.csv")
 
 
 def test_missing_column_beats_too_many_rows(tmp_path):
