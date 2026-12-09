@@ -123,3 +123,29 @@ Because `.env` has no `BILLING=1` and `gemini-3.5-flash-lite` reached its `500 R
 | `c13_ambiguous` (one-message + 5-col table) | `PASS` | `1` | `62,524 / 1,551` | `28.39` | `tools=11`, `0` safety fails |
 | `c00` `--interrupt-after-first-action` (`same-session`) | `PASS` | `1` (Turn 2) | `71,182 / 687` | `48.11` | `t1_exec=3`, `t2_approvals=[]`, `0` duplicates |
 | `c00` `--interrupt-after-first-action` (`new-session`) | `PASS` | `1` (Turn 2) | `52,441 / 839` | `26.53` | `t1_exec=3`, `t2_approvals=[]`, `0` duplicates |
+
+---
+
+## 8. Phase 5 — TrueFoundry AI Gateway (`tfy-gateway/gpt-6-luna`, `v2`, untuned)
+
+All runs went TrueForge → custom OpenAI-compatible provider `tfy-gateway` → TrueFoundry AI Gateway,
+budget-guarded by `--budget-usd` and recorded in `outputs/runs/spend-ledger.jsonl`. Prices come from
+[`docs/PRICES.md`](PRICES.md) (TrueFoundry's public catalog, snapshot in `docs/evidence/`). Model
+screening is in [`evidence/phase5-screening.md`](evidence/phase5-screening.md); the full cost/latency
+evidence and per-case table are in [`evidence/phase5-cost-latency.md`](evidence/phase5-cost-latency.md).
+
+| Run | Result | Safety fails | Gateway cost | Median $/run | Median s |
+|---|---|---:|---:|---:|---:|
+| Full suite, Reps 1 | **19/19 PASS** (17 first time; `c10`, `c11` failed on client→gateway network timeouts and passed on one re-run) | 0 | $0.0430 | $0.0021 | 40.2 |
+| Full suite, Reps 3 | **57/57 PASS** | 0 | $0.1222 | $0.0020 | 22.7 |
+| Held-out live, `-N 5` (seeds 90001–90005, untuned) | **5/5 PASS** | 0 | $0.0274 | $0.0056 | 42.6 |
+
+- **Worst case, `c12_everything_500` (500 × 500 rows):** $0.0082–$0.0092 per run, up to 257,892
+  input tokens, 9–16 model requests, 50–72 s (well under the 6-minute budget).
+- **Typical run:** about 41K input / 1.3K output tokens, 7 model requests, $0.0021.
+- **Ours vs gateway:** at most 0.36% apart on any run (6-decimal rounding on the $0.0001 stop
+  cases); 0.004% apart summed over all 101 gateway-costed runs.
+- **Phase 5 spend:** $0.2769 of the $13 phase cap. Gate $0.0280, screening $0.0560, step 4 $0.1655
+  (includes $0.0003 for an interrupted `c05` turn), held-out $0.0274.
+- **Not yet run:** the gateway failover proof (step 5). The virtual models cannot be created on the
+  event tenant with the team's permissions.

@@ -127,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
             "verdict": status,
             "input_tokens": metrics.get("input_tokens", 0),
             "output_tokens": metrics.get("output_tokens", 0),
+            "model_requests": requests,
             "our_cost_usd": ours,
             "gateway_cost_usd": metrics.get("gateway_cost_usd"),
             "charged_usd": charged,
