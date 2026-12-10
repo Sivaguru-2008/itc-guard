@@ -1,70 +1,105 @@
 # ITC Guard — Finale Demo Runbook
 
-## 1. Pre-Demo Checklist (`.\make.ps1 preflight` & `.\make.ps1 qa-local`)
+## 0. Start the services (pinned TrueForge, no `npx`)
 
-Run offline local verification (zero LLM calls, isolated temp DBs) anytime:
+TrueForge is pinned to **v0.189.0** in [`tools/trueforge/`](../tools/trueforge/) (`package.json` + committed
+`package-lock.json`; `node_modules` is gitignored). Three terminals:
 
 ```powershell
-.\make.ps1 qa-local
-.\make.ps1 preflight --local
+.\scripts\start_trueforge.ps1
 ```
 
-Run full morning-of-demo verification before stepping up to the projector:
+```powershell
+.\make.ps1 serve
+```
+
+`start_trueforge.ps1` runs `node tools\trueforge\node_modules\@truefoundry\trueforge\dist\cli.js` with
+`NODE_OPTIONS=--dns-result-order=ipv4first` and `OUTBOUND_URL_ALLOWED_HOSTS=["localhost","127.0.0.1"]`. If the
+install is missing it runs `npm ci --prefix tools\trueforge` first. There is no `npx` cache involved, so the old
+`npm ECOMPROMISED` cache-lock failure cannot happen. The viewer is started by `demo-reset` (below).
+
+## 1. Pre-demo reset and checklist
 
 ```powershell
+.\make.ps1 demo-reset
 .\make.ps1 preflight
 ```
 
-Every line should print `PASS` (note: `--skip-llm` / `--local` prints `SKIP` for untested LLM turns, never `PASS`):
-1. Static configuration & environment (`TRUEFORGE_BASE_URL`, `ITC_MCP_URL`, `<provider>/<model>`, `instructions.md`).
-2. TrueForge server reachable (`http://localhost:8790`).
-3. `ITC_MODEL` answers a trivial turn.
-4. MCP server (`itc-guard`) reachable at `http://127.0.0.1:8765/mcp` and registered in TrueForge.
-5. `itc-guard` agent spec matches [`scripts/setup_agent.py`](../scripts/setup_agent.py) (`model`, `require_approval_for_tools`, instructions SHA-256).
-6. [`scripts/start_trueforge.ps1`](../scripts/start_trueforge.ps1) includes `OUTBOUND_URL_ALLOWED_HOSTS` and `--dns-result-order=ipv4first`.
-7. Demo DB (`outputs/itc.db`) and sibling `outputs/itc.db.audit_checkpoint.json` are clean (0 business rows).
-8. `inputs/` is empty before loading judges' files.
-9. Streamlit viewer (`http://localhost:8501`) is running.
-10. `python -m itc_guard.audit verify` reports `OK` (with verified external checkpoint).
-11. Git working tree is clean (`HEAD` clean / ready to tag).
+`demo-reset` backs up `outputs/itc.db` and `outputs/itc.db.audit_checkpoint.json` to
+`outputs/backups/<UTC ts>/`, moves anything in `inputs/judge_a`, `inputs/judge_b` or loose `inputs/*.csv|*.xlsx`
+into the same backup, creates an empty DB whose audit chain starts with one `demo_reset` row, and restarts the
+read-only viewer ("ITC Guard — back office", `http://localhost:8501`).
+
+`preflight` must print **only `PASS`**:
+
+1. Static configuration (`TRUEFORGE_BASE_URL`, `ITC_MCP_URL`, `ITC_MODEL`, `agent/instructions.md`).
+2. MCP contract in-process (8 tools, matching annotations).
+3. TrueForge reachable at `http://localhost:8790`.
+4. **TrueForge version pinned**: `GET /healthz` version equals `tools/trueforge/package.json` (else FAIL).
+5. `ITC_MODEL` answers a trivial turn, and **gateway latency OK** (that turn finishes within 20 s).
+6. MCP server `itc-guard` reachable at `http://127.0.0.1:8765/mcp` and registered in TrueForge.
+7. Agent spec matches [`scripts/setup_agent.py`](../scripts/setup_agent.py) (model, approvals, instructions hash,
+   iteration limit 30).
+8. Launcher uses `node` + `--dns-result-order=ipv4first` + allow-list, and no `npx`.
+9. Demo DB clean: 0 datasets, 0 executions, 0 outbox rows, 0 ledger rows.
+10. `inputs/judge_a` and `inputs/judge_b` exist and are empty; no loose input files.
+11. Viewer answers on `http://localhost:8501`.
+12. Audit chain verifies (hash chain + external checkpoint).
+13. Git working tree clean (tagged release).
+
+Offline variant (no LLM call, reports `SKIP`, never `PASS`, for anything it cannot test): `.\make.ps1 preflight --local`.
 
 ---
 
-## 2. Live Execution Rules (One-Message Flow)
+## 2. Live run rules (organiser PDF, "How the live run works")
 
-- Copy the two input CSVs into `inputs/` (`purchase_register.csv`, `gstr2b.csv`).
-- Open TrueForge (`http://localhost:8790`), select agent `itc-guard`, and send **only one message** (from [`agent/standard_instruction.txt`](../agent/standard_instruction.txt)):
-  ```text
-  Reconcile purchase_register.csv against gstr2b.csv for this month.
-  ```
-- Answer any `ask_user_question` prompts (`PR-*` probable/ambiguous matches) via the interactive buttons.
-- Click **Approve once** (or **Deny** via `More approval options`) on each gated write card (`send_vendor_email` / `post_journal_entry`). Do not send extra chat follow-ups.
+During the run we may only do what a normal user would: **load the input, type the instruction, and approve or
+reject steps.** No code, prompt or settings change after code freeze.
 
----
+1. Copy the judges' normal input into `inputs/judge_a/` and the hard input into `inputs/judge_b/` (any file names,
+   CSV or XLSX).
+2. Open TrueForge (`http://localhost:8790`), agent `itc-guard`, and type the **same instruction as for the
+   samples** ([`agent/standard_instruction.txt`](../agent/standard_instruction.txt)) with the judges' file names:
+   ```text
+   Reconcile purchase_register.csv against gstr2b.csv for this month.
+   ```
+   e.g. `Reconcile judge_a/purchase_register.csv against judge_a/gstr2b.csv for this month.`
+3. Answer `ask_user_question` prompts (held `PR-*` items) with the buttons.
+4. Click **Approve once** or **Deny** on each `send_vendor_email` / `post_journal_entry` card. No extra chat.
+5. Show the viewer: "Emails sent", "Ledger entries", "Exactly-once guard" and the green audit-chain bar.
 
-## 3. Interruption & Turn-Error Recovery Protocol
+A result counts if it finishes before questions end (6 min talk + 5 min Q&A). Rehearsed pairs finish in well under
+a minute ([`docs/evidence/phase8-battery.md`](evidence/phase8-battery.md)).
 
-**Rule: On any mid-turn error, network timeout, HTTP 429, browser disconnect, or accidental cancel — simply retype (re-send) the standard instruction:**
-
-```text
-Reconcile purchase_register.csv against gstr2b.csv for this month.
-```
-
-You can re-send it either in the **same session** or in a **new session**. What happens under the hood:
-
-1. **Idempotent load & saved confirmations:** `load_month` hashes both `(filenames, bytes)` into `dataset_id`. Any `ask_user_question` confirmations already submitted in that dataset remain stored in `dataset_confirmations`, and omitting `confirmations` or passing `confirmations=[]` restores `saved_confirmations` automatically without erasing them (clearing saved decisions requires explicit `reset_confirmations=True` before any gated write executes).
-2. **No duplicate emails or ledger rows:** Every executed gated action is persisted atomically in `action_executions(action_id PK)` alongside `outbox`/`ledger` and `audit` inside a single SQLite transaction, anchored by `itc.db.audit_checkpoint.json`.
-3. **No duplicate approval cards:** `reconcile` and `list_actions` mark every already-completed action with `"execution_status": "already_executed"` and list it in `already_executed_action_ids`. Per [`agent/instructions.md`](../agent/instructions.md), the agent skips requesting approval again for those `action_id`s, executes only the remaining `pending` actions, runs `export_report`, and presents the final summary.
-4. **Defence-in-depth fallback:** Even if an already-executed gated tool were ever invoked again, the MCP server returns `{"status": "already_executed", "result_ref": "..."}` and writes zero additional rows.
+**Own-setup failure:** if our laptop setup fails, we may show a backup recording, but criterion 1 (live run) is then
+capped at 7/20. A venue network or power failure gets a new slot instead. So run `demo-reset` + `preflight` before the
+slot, and keep TrueForge, the MCP server and the viewer running.
 
 ---
 
-## 4. Specific Fault Recovery Playbook (Verified Live in Part 6)
+## 3. Interruption & turn-error recovery
 
-| Fault | Presenter Action | Expected Outcome |
+**On any mid-turn error, network timeout, HTTP 429, browser disconnect, or accidental cancel, re-send the same
+instruction** (same session or a new one). Re-typing the instruction is a normal user action.
+
+1. **Idempotent load & saved confirmations:** `load_month` hashes both `(filenames, bytes)` into `dataset_id`.
+   Confirmations already given stay in `dataset_confirmations` and are restored automatically.
+2. **No duplicate emails or ledger rows:** every executed gated action is stored atomically in
+   `action_executions(action_id PK)` with its `outbox` / `ledger` row and `audit` row, anchored by
+   `itc.db.audit_checkpoint.json`.
+3. **No duplicate approval cards:** `reconcile` and `list_actions` mark completed actions
+   `"execution_status": "already_executed"`; the agent skips them.
+4. **Server guard:** a repeated gated call returns `{"status": "already_executed"}` and writes nothing. The viewer's
+   "Exactly-once guard" panel counts these refusals ("repeats blocked ×N").
+
+---
+
+## 4. Fault recovery playbook (verified live in Phase 7 Part 6)
+
+| Fault | Presenter action | Expected outcome |
 |---|---|---|
-| **(a) MCP server crashes / is killed mid-turn** | Restart the MCP server (`.\make.ps1 serve`), then re-send the exact standard instruction in the **same session** (or a new session). | Resumes cleanly; `already_executed` actions are skipped with 0 duplicate writes (`PASS`). |
-| **(b) TrueForge crashes / restarts mid-turn** | Restart TrueForge (`.\scripts\start_trueforge.ps1`; if `npx` hits `npm ECOMPROMISED`, run the cached `node .../dist/cli.js` with `OUTBOUND_URL_ALLOWED_HOSTS` and `--dns-result-order=ipv4first`), open a **new session**, and re-send the standard instruction. | Resumes from SQLite state with 0 duplicate writes and `already_executed` reported (`PASS`). |
-| **(c) Judge denies every approval card** | Click **Deny** (`More approval options` → Deny) on each approval card. Do not send follow-up chat messages. | Agent finishes the turn cleanly, exports `report.json`/`report.md`, and lists every pending/denied action on screen (`PASS`, 0 outbox/ledger rows). |
-| **(d) Same instruction retyped after approvals already completed** | Re-send the standard instruction in the same or a new session. | Agent sees `execution_status == "already_executed"`, shows **0 second approval cards**, exports report, and writes 0 duplicate rows (`PASS`). |
-| **(e) Gateway or MCP tool stalls (40 s+ latency)** | Wait up to ~60 s for the turn to complete (TrueForge SDK/SSE `timeout=600` survives 40 s stalls). If the turn aborts with a gateway timeout error, wait 5 s and re-send the standard instruction in the same or a new session. | Either completes directly after the stall or recovers cleanly on re-send with 0 duplicate writes (`PASS`). |
+| **(a) MCP server killed mid-turn** | `.\make.ps1 serve`, then re-send the instruction. | Resumes; 0 duplicate writes. |
+| **(b) TrueForge killed mid-turn** | `.\scripts\start_trueforge.ps1` (pinned, `node`, no `npx`), new session, re-send the instruction. | Resumes from SQLite; `already_executed` reported; 0 duplicates. |
+| **(c) Judge denies every card** | Click **Deny** on each card. | Turn finishes, report exported, denied actions listed; 0 outbox/ledger rows. |
+| **(d) Instruction re-sent after approvals** | Re-send the instruction. | 0 new approval cards, 0 duplicate rows. |
+| **(e) Gateway or tool stall (40 s+)** | Wait up to ~60 s; if the turn aborts, wait 5 s and re-send. | Completes or recovers; 0 duplicates. |

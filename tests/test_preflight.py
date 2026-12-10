@@ -34,7 +34,8 @@ def test_preflight_local_never_leaks_secrets_and_reports_skip_not_pass(tmp_path:
     db_path = tmp_path / "clean.db"
     ITCStore(db_path)  # empty fresh DB + checkpoint
     empty_inputs = tmp_path / "inputs"
-    empty_inputs.mkdir()
+    for lane in ("judge_a", "judge_b"):
+        (empty_inputs / lane).mkdir(parents=True)
 
     # Clear process env overrides so env_file drives the check cleanly
     for k in ("TRUEFORGE_BASE_URL", "TRUEFORGE_TOKEN", "ITC_MODEL", "ITC_MCP_URL", "ITC_VIEWER_URL", "ITC_DB_PATH"):
@@ -66,12 +67,55 @@ def test_preflight_local_never_leaks_secrets_and_reports_skip_not_pass(tmp_path:
     by_name = {c["name"]: c for c in payload["checks"]}
     assert by_name["Static config & env"]["status"] == "PASS"
     assert by_name["MCP contract (in-process)"]["status"] == "PASS"
-    assert by_name["Launcher ipv4first & allowlist"]["status"] == "PASS"
+    assert by_name["Launcher node+ipv4first, no npx"]["status"] == "PASS"
     assert by_name["Demo DB clean"]["status"] == "PASS"
     assert by_name["Audit verify OK"]["status"] == "PASS"
     assert by_name["ITC_MODEL trivial turn"]["status"] == "SKIP"
     assert by_name["TrueForge up"]["status"] == "SKIP"
     assert by_name["Viewer up"]["status"] == "SKIP"
+    assert by_name["TrueForge version pinned"]["status"] == "SKIP"
+    assert by_name["Gateway latency OK"]["status"] == "SKIP"
+    assert by_name["inputs/ empty"]["status"] == "PASS"
+
+
+def test_preflight_fails_on_trueforge_version_drift_and_staged_judge_files(tmp_path: Path, monkeypatch):
+    """Phase 8: a running TrueForge other than the pinned one FAILs; so does a non-empty judge folder."""
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "TRUEFORGE_BASE_URL=http://127.0.0.1:59991\nITC_MODEL=tfy-gateway/gpt-6-luna\n"
+        "ITC_MCP_URL=http://127.0.0.1:59992/mcp\nITC_VIEWER_URL=http://127.0.0.1:59993\n",
+        encoding="utf-8",
+    )
+    for k in ("TRUEFORGE_BASE_URL", "TRUEFORGE_TOKEN", "ITC_MODEL", "ITC_MCP_URL", "ITC_VIEWER_URL", "ITC_DB_PATH"):
+        monkeypatch.delenv(k, raising=False)
+    db_path = tmp_path / "clean.db"
+    ITCStore(db_path)
+    inputs = tmp_path / "inputs"
+    (inputs / "judge_a").mkdir(parents=True)
+    (inputs / "judge_b" / "pair1").mkdir(parents=True)
+
+    class _Resp:
+        status_code = 200
+
+        def json(self):
+            return {"status": "ok", "version": "0.190.0"}
+
+    def fake_get(url, **_kw):
+        if url.endswith("/api/v1/agents") or url.endswith("/healthz"):
+            return _Resp()
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(preflight.httpx, "get", fake_get)
+    monkeypatch.setattr(preflight, "pinned_trueforge_version", lambda: "0.189.0")
+    code, payload = preflight.run_preflight(
+        ["--local", "--env-file", str(env_file), "--db", str(db_path), "--inputs-dir", str(inputs)]
+    )
+    by_name = {c["name"]: c for c in payload["checks"]}
+    assert code == 1
+    assert by_name["TrueForge version pinned"]["status"] == "FAIL"
+    assert "running 0.190.0, pinned 0.189.0" in by_name["TrueForge version pinned"]["detail"]
+    assert by_name["inputs/ empty"]["status"] == "FAIL"
+    assert "judge_b=1 entries" in by_name["inputs/ empty"]["detail"]
 
 
 def test_preflight_skip_llm_marks_skip_not_pass_and_fails_invalid_model(tmp_path: Path, monkeypatch):

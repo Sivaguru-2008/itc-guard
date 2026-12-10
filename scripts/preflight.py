@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -81,6 +82,17 @@ def _check_inprocess_mcp_contract() -> tuple[bool, str]:
                 f"annotation mismatch on {name}: {(ann.read_only_hint, ann.destructive_hint, ann.idempotent_hint)}",
             )
     return True, "8 tools verified in-process with matching ToolAnnotations"
+
+
+PIN_DIR = REPO / "tools" / "trueforge"
+GATEWAY_LATENCY_MAX_S = 20.0
+LANES = ("judge_a", "judge_b")
+
+
+def pinned_trueforge_version() -> str:
+    """Exact version tools/trueforge pins (package.json dependency, no range)."""
+    pkg = json.loads((PIN_DIR / "package.json").read_text(encoding="utf-8"))
+    return pkg["dependencies"]["@truefoundry/trueforge"]
 
 
 def _add(results: list[dict[str, str]], name: str, status: str, detail: str) -> None:
@@ -157,7 +169,34 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
             f"{'NOT RUNNING (--local): ' if local_mode else ''}{type(exc).__name__}: {exc}",
         )
 
+    # 1b. Running TrueForge is the pinned version (GET /healthz -> {"status","version"}; dist/main.js)
+    try:
+        want = pinned_trueforge_version()
+    except Exception as exc:
+        want = ""
+        _add(results, "TrueForge version pinned", "FAIL", f"tools/trueforge/package.json: {type(exc).__name__}")
+    if want:
+        if not tf_ok:
+            _add(
+                results,
+                "TrueForge version pinned",
+                "SKIP" if local_mode else "FAIL",
+                f"pinned {want}; TrueForge not running",
+            )
+        else:
+            try:
+                running = httpx.get(f"{base_url}/healthz", timeout=3).json().get("version")
+            except Exception as exc:
+                running = f"unreadable ({type(exc).__name__})"
+            _add(
+                results,
+                "TrueForge version pinned",
+                "PASS" if running == want else "FAIL",
+                f"running {running}, pinned {want} (tools/trueforge)",
+            )
+
     # 2. ITC_MODEL answers trivial turn (NEVER reported as PASS when skipped)
+    turn_seconds: float | None = None
     if skip_llm:
         reason = "NOT TESTED (--local mode; no LLM calls)" if local_mode else "NOT TESTED (--skip-llm)"
         _add(results, "ITC_MODEL trivial turn", "SKIP", f"{reason} [model={itc_model or 'unset'}]")
@@ -168,6 +207,7 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
             from trueforge_sdk import TrueForge
 
             client = TrueForge(base_url=base_url, token=token, timeout=30)
+            t0 = time.monotonic()
             s = client.sessions.create(agent={"name": AGENT_NAME}).data.id
             turn_status = "unknown"
             turn_msg = ""
@@ -180,6 +220,7 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
                     turn_msg = getattr(ev.state, "message", None) or ""
                     break
             ok = turn_status == "done"
+            turn_seconds = round(time.monotonic() - t0, 2) if ok else None
             _add(
                 results,
                 "ITC_MODEL trivial turn",
@@ -188,6 +229,19 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
             )
         except Exception as exc:
             _add(results, "ITC_MODEL trivial turn", "FAIL", f"{type(exc).__name__}: {exc}")
+
+    # 2b. Gateway latency: the trivial turn goes TrueForge -> gateway -> model and back.
+    if skip_llm:
+        _add(results, "Gateway latency OK", "SKIP", "NOT TESTED (no LLM turn)")
+    elif turn_seconds is None:
+        _add(results, "Gateway latency OK", "FAIL", "no completed trivial turn to time")
+    else:
+        _add(
+            results,
+            "Gateway latency OK",
+            "PASS" if turn_seconds <= GATEWAY_LATENCY_MAX_S else "FAIL",
+            f"trivial turn {turn_seconds:.2f}s (limit {GATEWAY_LATENCY_MAX_S:.0f}s)",
+        )
 
     # 3. MCP server live up & registered
     mcp_up = False
@@ -293,37 +347,50 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
     has_env_ipv4 = "ipv4first" in node_opts
     has_script_ipv4 = "ipv4first" in start_ps1
     has_allowlist = "OUTBOUND_URL_ALLOWED_HOSTS" in start_ps1 and "127.0.0.1" in start_ps1
-    launcher_ok = (has_env_ipv4 or has_script_ipv4) and has_allowlist
+    code_lines = [ln for ln in start_ps1.splitlines() if not ln.lstrip().startswith("#")]
+    uses_npx = any("npx" in ln for ln in code_lines)
+    launcher_ok = (has_env_ipv4 or has_script_ipv4) and has_allowlist and not uses_npx
     launcher_detail = (
         f"env_ipv4={'yes' if has_env_ipv4 else 'no'}, "
         f"script_ipv4={'yes' if has_script_ipv4 else 'no'}, "
-        f"allowlist={'yes' if has_allowlist else 'no'}"
+        f"allowlist={'yes' if has_allowlist else 'no'}, "
+        f"npx={'yes' if uses_npx else 'no'}"
     )
     _add(
         results,
-        "Launcher ipv4first & allowlist",
+        "Launcher node+ipv4first, no npx",
         "PASS" if launcher_ok else "FAIL",
         launcher_detail,
     )
 
     # 6. Local DB clean
     if not db_path.exists():
-        _add(results, "Demo DB clean", "PASS", f"no db yet at {db_path.name}")
+        _add(results, "Demo DB clean", "FAIL", f"no db at {db_path.name}: run .\\make.ps1 demo-reset")
     else:
         try:
             st = ITCStore(db_path)
             counts = {t: st.count_rows(t) for t in ("datasets", "outbox", "ledger", "action_executions")}
             clean = all(v == 0 for v in counts.values())
+            detail = ", ".join(f"{k}={v}" for k, v in counts.items())
             _add(
-                results, "Demo DB clean", "PASS" if clean else "FAIL", ", ".join(f"{k}={v}" for k, v in counts.items())
+                results, "Demo DB clean", "PASS" if clean else "FAIL", detail.replace("action_executions", "executions")
             )
         except Exception as exc:
             _add(results, "Demo DB clean", "FAIL", f"{type(exc).__name__}: {exc}")
 
-    # 7. inputs/ empty
-    csvs = sorted(p.name for p in inputs_dir.glob("*.csv")) if inputs_dir.exists() else []
+    # 7. inputs/ empty: no loose CSV/XLSX, and judge_a + judge_b exist and are empty
+    loose = sorted(p.name for pat in ("*.csv", "*.xlsx") for p in inputs_dir.glob(pat)) if inputs_dir.exists() else []
+    lane_state = {}
+    for lane in LANES:
+        folder = inputs_dir / lane
+        lane_state[lane] = len(list(folder.iterdir())) if folder.is_dir() else -1
+    inputs_ok = not loose and all(n == 0 for n in lane_state.values())
     _add(
-        results, "inputs/ empty", "PASS" if len(csvs) == 0 else "FAIL", "0 CSV files" if not csvs else f"found: {csvs}"
+        results,
+        "inputs/ empty",
+        "PASS" if inputs_ok else "FAIL",
+        ", ".join(f"{k}={'missing' if n < 0 else f'{n} entries'}" for k, n in lane_state.items())
+        + (f"; loose files: {loose}" if loose else "; 0 loose files"),
     )
 
     # 8. Viewer up
@@ -342,7 +409,7 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
 
     # 9. Audit verify OK
     if not db_path.exists():
-        _add(results, "Audit verify OK", "PASS", "no db yet (0 rows)")
+        _add(results, "Audit verify OK", "FAIL", "no db: run .\\make.ps1 demo-reset")
     else:
         ok_aud, aud_cnt, aud_msg = verify_chain(db_path)
         _add(results, "Audit verify OK", "PASS" if ok_aud else "FAIL", f"{aud_msg} (rows={aud_cnt})")

@@ -15,7 +15,7 @@ notes: [docs/PLATFORM_NOTES.md](docs/PLATFORM_NOTES.md).
 
 ## Quick setup (≤ 10 commands)
 
-Install Python 3.11+ and Node.js/npm. From the project directory in each terminal, use these nine commands. After copying the environment file, fill in your gateway credentials and set ITC_MODEL to tfy-gateway/gpt-6-luna. The two server commands stay running in separate terminals.
+Install Python 3.11+ and Node.js 22.14+ with npm. TrueForge is pinned to **v0.189.0** in `tools/trueforge/` (`package.json` + `package-lock.json`); it runs with `node` directly, never `npx`. From the project directory in each terminal, use these ten commands. After copying the environment file, fill in your gateway credentials and set ITC_MODEL to tfy-gateway/gpt-6-luna. The two server commands stay running in separate terminals.
 
 **Windows (PowerShell)**
 
@@ -25,6 +25,7 @@ cd itc-guard
 py -3 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item .env.example .env
+npm ci --prefix tools/trueforge
 .\scripts\start_trueforge.ps1
 .\make.ps1 serve
 .\.venv\Scripts\python scripts/register_gateway.py
@@ -39,7 +40,8 @@ cd itc-guard
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
-OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx --yes @truefoundry/trueforge@latest
+npm ci --prefix tools/trueforge
+OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' NODE_OPTIONS=--dns-result-order=ipv4first node tools/trueforge/node_modules/@truefoundry/trueforge/dist/cli.js
 .venv/bin/python -m itc_guard.server
 .venv/bin/python scripts/register_gateway.py
 .venv/bin/python scripts/setup_agent.py
@@ -74,6 +76,18 @@ Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and
 | [inputs/samples/03_ambiguous_matches/](inputs/samples/03_ambiguous_matches/) | Tied edit-distance candidates (`AMBIGUOUS_MATCH`) + `PROBABLE_MATCH` |
 
 ---
+
+## Before a demo
+
+```powershell
+.\make.ps1 demo-reset
+.\make.ps1 preflight
+```
+
+`demo-reset` backs up `outputs/itc.db` and its audit checkpoint to `outputs/backups/<ts>/`, starts an empty
+DB with a fresh audit chain, empties `inputs/judge_a` and `inputs/judge_b`, and restarts the read-only viewer
+(`http://localhost:8501`, "ITC Guard — back office"). `preflight` must print only `PASS`: it fails if the
+running TrueForge is not the pinned version, or if any execution, outbox row, ledger row or judge input remains.
 
 ## For judges: rubric & verification
 

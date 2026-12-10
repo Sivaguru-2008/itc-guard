@@ -1,15 +1,18 @@
 <#
 .SYNOPSIS
-  ITC Guard task runner.  Usage:  .\make.ps1 unit | cases | lint | serve | e2e <case> [args...]
+  ITC Guard task runner.  Usage:  .\make.ps1 unit | cases | lint | serve | e2e <case> | demo-reset | pdfs | ...
 .DESCRIPTION
   unit   run pytest
   cases  regenerate every synthetic case under cases/ (c00_rubric_example is hand-written and kept)
   lint   ruff check + ruff format --check, if ruff is installed
   serve  start the ITC Guard MCP server on http://127.0.0.1:8765/mcp
   e2e    run scripts/run_case.py --case <case> (forwards any extra flags, e.g. --dry-run, --approve none)
+  demo-reset  back up outputs/itc.db + audit checkpoint, fresh empty DB and audit chain, empty
+              inputs/judge_a + inputs/judge_b, restart the viewer (then run preflight)
+  pdfs   regenerate the one-page brief and the slides PDF from the latest evidence
 #>
 param(
-    [Parameter(Position = 0)][ValidateSet("unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer", "preflight", "qa-local", "audit")][string]$Target = "unit",
+    [Parameter(Position = 0)][ValidateSet("unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer", "preflight", "qa-local", "audit", "demo-reset", "pdfs")][string]$Target = "unit",
     [Parameter(Position = 1)][string]$Case = "",
     [switch]$Live,
     [string]$Model = "",
@@ -47,7 +50,46 @@ $Cases = @(
     @("c17_cp1252_rupee", 40, 118, "cp1252_rupee:6", "", @("--encoding", "cp1252"))
 )
 
+function Stop-Viewer {
+    # Stop whatever listens on the viewer port (8501) so it can be restarted on the fresh DB.
+    $conns = Get-NetTCPConnection -LocalPort 8501 -State Listen -ErrorAction SilentlyContinue
+    foreach ($procId in ($conns | Select-Object -ExpandProperty OwningProcess -Unique)) {
+        Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Start-Viewer {
+    $log = Join-Path $Root "outputs\viewer.log"
+    Start-Process -FilePath $Py -WorkingDirectory $Root -WindowStyle Hidden `
+        -ArgumentList @("-m", "streamlit", "run", "viewer\app.py", "--server.headless", "true", "--server.port", "8501") `
+        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    for ($i = 0; $i -lt 30; $i++) {
+        try {
+            if ((Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:8501" -TimeoutSec 2).StatusCode -eq 200) {
+                Write-Output "viewer: restarted on http://localhost:8501"
+                return
+            }
+        } catch { Start-Sleep -Seconds 1 }
+    }
+    Write-Output "viewer: did not answer on :8501 within 30 s (see outputs\viewer.log.err)"
+}
+
 switch ($Target) {
+    "demo-reset" {
+        # Back up outputs/itc.db + audit checkpoint to outputs/backups/<ts>/, fresh DB + audit chain,
+        # empty inputs/judge_a and inputs/judge_b, restart the viewer. Then run: .\make.ps1 preflight
+        Stop-Viewer
+        Push-Location $Root
+        try { & $Py scripts\demo_reset.py; $code = $LASTEXITCODE } finally { Pop-Location }
+        if ($code -ne 0) { exit $code }
+        Start-Viewer
+        exit 0
+    }
+    "pdfs" {
+        # Regenerate docs/ITC_Guard_Brief.pdf (1 page) and docs/ITC_Guard_Slides.pdf (<= 6 slides).
+        Push-Location $Root
+        try { & $Py scripts\build_pdfs.py @Rest; exit $LASTEXITCODE } finally { Pop-Location }
+    }
     "audit" {
         Push-Location $Root
         try { & $Py -m qa.finale_audit } finally { Pop-Location }
