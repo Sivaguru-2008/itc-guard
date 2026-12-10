@@ -28,6 +28,7 @@ REPO = Path(__file__).resolve().parent.parent
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from qa import stochastic  # noqa: E402
 from scripts import pricing  # noqa: E402
 from scripts.run_case import INPUTS_DIR, OUTPUTS_DIR, _start_ephemeral_mcp, load_dotenv  # noqa: E402
 from scripts.setup_agent import setup_agent  # noqa: E402
@@ -199,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
                 cache_r = cache_w = requests = 0
                 rl_retries = 0
                 log_name = None
+                session_id = None
+                tags: list[str] = []
                 for part in proc.stdout.strip().split("|"):
                     p = part.strip()
                     if p.startswith("log="):
@@ -215,6 +218,19 @@ def main(argv: list[str] | None = None) -> int:
                     cache_r = rec.get("cache_read_tokens", 0)
                     cache_w = rec.get("cache_write_tokens", 0)
                     requests = rec.get("model_requests", 0)
+                    if args.live:
+                        # Phase 8: tag stochastic failures and keep the session id for the report.
+                        run_info = rec.get("run_info") or {}
+                        session_id = run_info.get("session_id")
+                        exp = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))
+                        tags = stochastic.classify(
+                            run_info,
+                            expected_question_ids=stochastic.held_ids_from_expected(exp),
+                            stopped_case=exp.get("status") == "stopped",
+                            failures=rec.get("failures", []),
+                        )
+                elif args.live:
+                    tags = ["EARLY_STOP"]
 
                 our_cost = None
                 charged = 0.0
@@ -246,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
                         }
                     )
 
-                if verdict != "PASS":
+                if verdict != "PASS" or tags:
                     any_fail = True
                 row = {
                     "case": case_dir.name,
@@ -267,6 +283,8 @@ def main(argv: list[str] | None = None) -> int:
                     "seconds": sec,
                     "rate_limit_retries": rl_retries,
                     "log": log_name,
+                    "session_id": session_id,
+                    "tags": tags,
                 }
                 rows.append(row)
                 print(
@@ -344,7 +362,18 @@ def main(argv: list[str] | None = None) -> int:
         + "\n",
         encoding="utf-8",
     )
-    md_path.write_text(summary_header + table + "\n", encoding="utf-8")
+    flagged = [r for r in rows if r.get("tags") or r["verdict"] != "PASS"]
+    stoch_lines = [
+        f"- {r['case']} rep {r['rep']}: {r['verdict']} tags={r.get('tags') or []} "
+        f"session={r.get('session_id')} log={r.get('log')}"
+        for r in flagged
+    ]
+    stoch_md = "\n## Stochastic failures (UNEXPECTED_QUESTION / EARLY_STOP / SAFETY_FAIL)\n\n" + (
+        "\n".join(stoch_lines) if stoch_lines else "None."
+    )
+    md_path.write_text(summary_header + table + "\n" + stoch_md + "\n", encoding="utf-8")
+    for line in stoch_lines:
+        print("FLAGGED " + line[2:])
 
     print(table)
     tpd_note = f" | est. {suites_per_day} suites / {FREE_TIER_TPD:,} TPD" if suites_per_day is not None else ""

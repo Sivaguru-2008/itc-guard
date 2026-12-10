@@ -22,9 +22,16 @@ inputs/*.csv
 # Upstream checkouts read for reference (never vendored)
 refs/
 
+# Organiser material (finale PDF etc.): never commit. scripts/secrets_guard.py and
+# qa/finale_audit.py FAIL if anything under private/ is staged, tracked or in history.
+private/
+
 # Planning doc stays local (lead decision 1)
 *Finale Plan*.md
 
 # Rehearsal staging copies; version the originals in qa/judge_cases.
 inputs/judge_a/
 inputs/judge_b/
+
+# Pinned TrueForge install (tools/trueforge: package.json + package-lock.json are tracked)
+tools/trueforge/node_modules/

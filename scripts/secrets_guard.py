@@ -6,6 +6,9 @@
   not ignored) plus ``outputs/`` for the PAT prefix or the live key value. Prints file paths only,
   never the match. Exit 1 if anything is found (run before every commit; ``.git/hooks/pre-commit``
   calls it).
+- ``private_violations()``: anything under ``private/`` (organiser material) that is staged, tracked,
+  or present in any reachable commit, or a ``.gitignore`` that no longer ignores ``private/``.
+  ``main()`` and ``qa/finale_audit.py`` both FAIL on any violation (Phase 8 rule).
 
 The PAT prefix is assembled at runtime so this file never contains the string the scan looks for.
 """
@@ -92,12 +95,46 @@ def scan(paths: set[Path]) -> list[Path]:
     return hits
 
 
+PRIVATE_DIR = "private"
+
+
+def private_violations(repo: Path = REPO) -> list[str]:
+    """Return reasons why organiser material under private/ could leak through git (empty = safe)."""
+
+    def git(*args: str) -> list[str]:
+        res = subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True)
+        return [p for p in res.stdout.decode("utf-8", "replace").replace(chr(0), chr(10)).splitlines() if p]
+
+    reasons = []
+    staged = git("diff", "--cached", "--name-only", "-z", "--", PRIVATE_DIR)
+    tracked = git("ls-files", "-z", "--", PRIVATE_DIR)
+    history = sorted(set(git("log", "--all", "--format=", "--name-only", "--", PRIVATE_DIR)))
+    unignored = git("ls-files", "-z", "--others", "--exclude-standard", "--", PRIVATE_DIR)
+    reasons += [f"staged: {p}" for p in staged]
+    reasons += [f"tracked: {p}" for p in tracked if p not in staged]
+    reasons += [f"in git history: {p}" for p in history]
+    reasons += [f"not ignored: {p}" for p in unignored]
+    probe = subprocess.run(
+        ["git", "check-ignore", "-q", "--no-index", f"{PRIVATE_DIR}/probe.pdf"], cwd=repo, capture_output=True
+    )
+    if probe.returncode != 0:
+        reasons.append(".gitignore does not ignore private/")
+    return reasons
+
+
 def main() -> int:
     sys.path.insert(0, str(REPO))
     from scripts.run_case import load_dotenv  # local import: run_case pulls in the engine
 
     load_dotenv(REPO / ".env")
+    leaks = private_violations()
+    if leaks:
+        print(f"PRIVATE GUARD FAILED: organiser material under {PRIVATE_DIR}/ would leak:", file=sys.stderr)
+        for reason in leaks:
+            print(f"  {reason}", file=sys.stderr)
+        return 1
     paths = _git_files() | _walk(REPO / "outputs")
+    paths = {p for p in paths if PRIVATE_DIR not in p.relative_to(REPO).parts[:1]}
     hits = scan(paths)
     if hits:
         print(f"SECRET SCAN FAILED: key material found in {len(hits)} file(s):", file=sys.stderr)

@@ -1,6 +1,7 @@
 """Offline project audit except for the anonymous public-repository check. Fail closed on missing evidence."""
 
 import ast
+import hashlib
 import io
 import json
 import os
@@ -12,6 +13,8 @@ from urllib.request import Request, urlopen
 
 from pypdf import PdfReader
 
+from scripts.secrets_guard import private_violations
+
 ROOT = Path(__file__).resolve().parents[1]
 _PAT_PREFIX = b"tfy" + b"_pat"
 SECRET = re.compile(
@@ -19,6 +22,204 @@ SECRET = re.compile(
     rb"|gsk_[A-Za-z0-9]{16,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)"
 )
 GSTIN = re.compile(rb"(?<![A-Za-z0-9])\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[A-Z0-9](?![A-Za-z0-9])", re.I)
+
+
+ORGANISER_PDF = "private/finale_brief.pdf"  # gitignored; never committed (scripts/secrets_guard.py)
+ORGANISER_PDF_SHA256 = "7ac5249eed8c8bfdafc5653a0d95df8f7bbe84bf126c22ba0af07647c8198d64"
+TRUEFORGE_DIR = "tools/trueforge"
+
+# (id, requirement, anchor phrase that must appear in the organiser PDF, audit checks that must PASS).
+# Every id must also appear in docs/JUDGE_SCORECARD.md as `ID`.
+PDF_REQUIREMENTS = [
+    (
+        "MH1",
+        "Runs on TrueForge, session shown",
+        "The agent loop runs in a TrueForge session",
+        ["TrueForge pinned locally", "Live TrueForge sessions recorded"],
+    ),
+    ("MH2", "Uses tools exposed through MCP", "At least one tool, exposed through MCP", ["MCP tools exposed"]),
+    (
+        "MH3",
+        "Human approves anything consequential",
+        "using TrueForge's tool approval",
+        ["Both write approvals", "Server rejects unproposed and repeat writes"],
+    ),
+    (
+        "MH4",
+        "Every figure traceable to its input",
+        "can be traced to the input it came from",
+        ["Every figure traced to file:row"],
+    ),
+    (
+        "MH5",
+        "Works on input it hasn't seen",
+        "Works on input it hasn't seen",
+        ["Rehearsed on unseen judge-style inputs"],
+    ),
+    (
+        "D1",
+        "Public or synthetic data only",
+        "Use only public or synthetic",
+        ["Synthetic GSTIN marker", "Synthetic names and addresses"],
+    ),
+    ("D2", "No real money moves; mock systems", "No real money moves", ["Mock-only writes"]),
+    (
+        "M1",
+        "Every model call through TrueForge",
+        "Every model call must go through TrueForge",
+        ["TrueForge model-call route"],
+    ),
+    ("M2", "Every model listed in the brief", "List every model in your brief", ["Brief names models tried and used"]),
+    (
+        "M3",
+        "Never commit a key",
+        "Never commit a key to your repo",
+        [
+            "Full reachable Git history credential scan",
+            "Example credentials",
+            "Private organiser material never committed",
+        ],
+    ),
+    (
+        "O1",
+        "Reuse and AI tools declared in brief",
+        "AI coding tools, but declare them in your brief",
+        ["Brief declares reuse and AI tools"],
+    ),
+    ("O2", "Built in the build window", "Judges will check the commit history", ["First commit in build window"]),
+    (
+        "S1",
+        "Public repo tagged finale",
+        "Tagged finale at code freeze",
+        ["Public GitHub repository", "Finale tag or clean release candidate"],
+    ),
+    (
+        "S2",
+        "README setup in 10 commands + .env.example",
+        "10 commands or fewer",
+        ["README setup within ten commands", "Example credentials"],
+    ),
+    ("S3", "Input card + 3 sample inputs", "plus 3 sample inputs", ["Input card and three sample pairs"]),
+    (
+        "S4",
+        "10+ test cases, one scoring command",
+        "At least 10 test cases with expected answers",
+        ["Ten expected-answer cases", "Single-command scorer"],
+    ),
+    (
+        "S5",
+        "Test-case rubric (format, making, answer, correctness, 3 hard cases)",
+        "Hard and unusual cases",
+        [
+            "Input fields and limits",
+            "Case construction",
+            "Hand calculation",
+            "Correctness and tolerance",
+            "Three hard cases and outcomes",
+        ],
+    ),
+    (
+        "S6",
+        "One-page brief with required contents",
+        "how the agent works on TrueForge, test results, models used",
+        ["Brief and slides", "Brief covers required sections"],
+    ),
+    ("S7", "Slides: 6 or fewer, PDF", "6 slides or fewer", ["Brief and slides"]),
+    (
+        "L1",
+        "Same instruction as the samples",
+        "same instruction you use for your sample inputs",
+        ["Same instruction for samples and live run"],
+    ),
+    (
+        "L2",
+        "Only load / type / approve-or-reject",
+        "load the input, type the instruction, and approve or reject",
+        ["Live-run rules in runbook and scorecard"],
+    ),
+    (
+        "L3",
+        "Result counts if it finishes before questions end",
+        "finishes before questions end",
+        ["Rehearsed on unseen judge-style inputs"],
+    ),
+    (
+        "L4",
+        "Live-run levels 0/7/14/20; own-setup failure capped at 7/20",
+        "capped at 7 of 20 points",
+        ["Scorecard uses PDF levels", "Live-run rules in runbook and scorecard"],
+    ),
+    ("J1", "Criteria 1-7 + bonus scored", "Bonus: contribution to TrueForge", ["Scorecard uses PDF levels"]),
+    ("J2", "Between two levels, the lower one", "it gets the lower one", ["Scorecard uses PDF levels"]),
+    ("J3", "Only what is shown counts", "Only what is shown counts", ["Scorecard uses PDF levels"]),
+]
+
+
+def trueforge_pin():
+    """tools/trueforge pins one exact TrueForge version; the launcher runs it with node, never npx."""
+    base = ROOT / TRUEFORGE_DIR
+    try:
+        pkg = json.loads((base / "package.json").read_text(encoding="utf-8"))
+        lock = json.loads((base / "package-lock.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return False, f"{TRUEFORGE_DIR}: {type(exc).__name__}"
+    want = pkg.get("dependencies", {}).get("@truefoundry/trueforge", "")
+    locked = lock.get("packages", {}).get("node_modules/@truefoundry/trueforge", {}).get("version")
+    launcher = source_text("scripts/start_trueforge.ps1")
+    code = "\n".join(line for line in launcher.splitlines() if not line.lstrip().startswith("#"))
+    ok = (
+        re.fullmatch(r"\d+\.\d+\.\d+", want) is not None
+        and locked == want
+        and "npx" not in code
+        and "dist/cli.js" in code.replace("\\", "/")
+        and "--dns-result-order=ipv4first" in code
+        and subprocess.run(
+            ["git", "check-ignore", "-q", "--no-index", f"{TRUEFORGE_DIR}/node_modules/x"], cwd=ROOT
+        ).returncode
+        == 0
+    )
+    return ok, f"package.json {want or 'unset'}, lockfile {locked}, launcher uses node + ipv4first, no npx"
+
+
+def source_text(rel):
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
+def mcp_tool_names():
+    import asyncio
+    import tempfile
+
+    from itc_guard.server import create_server
+
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        mcp, _ = create_server(inputs_dir=tmp / "in", outputs_dir=tmp / "out", db_path=tmp / "out" / "itc.db")
+        return sorted(t.name for t in asyncio.run(mcp.list_tools()))
+
+
+def traced_figures():
+    """Every item carries a file:row ref; every total lists ids of real items (all committed cases)."""
+    from itc_guard.engine import run
+
+    ref = re.compile(r"^.+:\d+$")
+    bad, n_items, n_cases = [], 0, 0
+    for case in sorted((ROOT / "cases").iterdir()):
+        if not (case / "expected.json").is_file():
+            continue
+        d = run(case / "purchase_register.csv", case / "gstr2b.csv").to_dict()
+        if d["status"] != "ok":
+            continue
+        n_cases += 1
+        ids = {it["id"] for it in d["items"]}
+        for it in d["items"]:
+            n_items += 1
+            refs = [r for r in (it["books_ref"], it["gstr2b_ref"]) if r]
+            if not refs or not all(ref.match(r) for r in refs):
+                bad.append(f"{case.name}/{it['id']}")
+        for name, total in d["totals"].items():
+            if not set(total["item_ids"]) <= ids:
+                bad.append(f"{case.name}/totals.{name}")
+    return not bad and n_items > 0, f"{n_items} items in {n_cases} cases; untraced: " + (", ".join(bad[:5]) or "none")
 
 
 def git(*args):
@@ -190,7 +391,7 @@ def audit():
     clean = not git("status", "--porcelain").strip()
     record(
         "Finale tag or clean release candidate",
-        "finale" in tags or (clean and "finale-rc2" in tags),
+        "finale" in tags or (clean and any(re.fullmatch(r"finale-rc\d+", t) for t in tags)),
         "Tags at HEAD: " + ", ".join(tags) + f"; clean={clean}",
     )
     first = git("log", "--reverse", "--format=%aI").decode().splitlines()[0]
@@ -256,44 +457,137 @@ def audit():
         else "No pytest output"
     )
     record("Server rejects unproposed and repeat writes", gate.returncode == 0 and "1 passed" in gate.stdout, gate_ev)
-    scorecard_text = source("docs/JUDGE_SCORECARD.md") if (ROOT / "docs/JUDGE_SCORECARD.md").exists() else ""
+    # ---------------------------------------------------------------- Phase 8: organiser PDF mapping
+    leaks = private_violations(ROOT)
+    record(
+        "Private organiser material never committed",
+        not leaks,
+        "private/ ignored; nothing staged, tracked or in history" if not leaks else "; ".join(leaks[:4]),
+    )
+
+    pinned = trueforge_pin()
+    record("TrueForge pinned locally", pinned[0], pinned[1])
+
+    tools = mcp_tool_names()
+    record("MCP tools exposed", len(tools) == 8, f"{len(tools)} tools: " + ", ".join(tools))
+
+    traced = traced_figures()
+    record("Every figure traced to file:row", traced[0], traced[1])
+
+    lib_hits = [
+        p.relative_to(ROOT).as_posix()
+        for p in sorted((ROOT / "itc_guard").glob("*.py"))
+        if re.search(
+            r"(?m)^\s*(?:import|from)\s+(?:smtplib|requests|httpx|urllib|socket|ftplib)\b", p.read_text("utf-8")
+        )
+    ]
+    record(
+        "Mock-only writes",
+        not lib_hits and "outbox" in source("itc_guard/store.py") and "ledger" in source("itc_guard/store.py"),
+        "Engine/server import no network or mail client; writes go to SQLite outbox/ledger"
+        if not lib_hits
+        else "Network/mail imports: " + ", ".join(lib_hits),
+    )
+
+    battery = ROOT / "docs/evidence/phase8-battery.json"
+    bat = json.loads(battery.read_text(encoding="utf-8")) if battery.exists() else {}
+    reps = bat.get("reps3", {}).get("rows", [])
+    reps_ok = bool(reps) and all(r.get("verdict") == "PASS" and r.get("session_id") and not r.get("tags") for r in reps)
+    record(
+        "Live TrueForge sessions recorded",
+        reps_ok,
+        f"docs/evidence/phase8-battery.json: {sum(r.get('verdict') == 'PASS' for r in reps)}/{len(reps)} "
+        "live runs PASS, each with a TrueForge session id",
+    )
+    days = bat.get("mock_judge_days", [])
+    lanes = [r for d in days for p in d.get("pairs", []) for r in (p["judge_a"], p["judge_b"])]
+    walls = [p["wall_seconds"] for d in days for p in d.get("pairs", [])]
+    mock_ok = len(days) >= 3 and bool(lanes) and all(r["verdict"] == "PASS" and not r.get("tags") for r in lanes)
+    record(
+        "Rehearsed on unseen judge-style inputs",
+        mock_ok and max(walls) < 660,
+        f"{len(days)} mock judge days, {sum(r['verdict'] == 'PASS' for r in lanes)}/{len(lanes)} lanes PASS, "
+        f"slowest pair {max(walls) if walls else 0:.1f}s (< 660s = 6 min talk + 5 min Q&A)",
+    )
+
     brief_low = brieftext.lower()
-    rubric_low = rubric.lower()
-    pdf_checks = {
-        "one-page brief with reuse declaration": (
-            bpages == 1
-            and "aditya-j101" in brief_low
-            and "ramkadammmm" in brief_low
-            and ("claude" in brief_low or "gemini" in brief_low)
-        ),
-        "rubric requires every non-matched item listed": (
-            "every non-matched invoice" in rubric_low and "within ₹1" in rubric_low
-        ),
-        "scorecard maps must-haves, criteria 1-7, bonus, and 0/7/14/20 levels": (
-            all(
-                term in scorecard_text
-                for term in (
-                    "0 / 7 / 14 / 20",
-                    "Must-Have",
-                    "Live run on judges' inputs",
-                    "Measured accuracy",
-                    "Trust and safety",
-                    "TrueForge depth",
-                    "Real problem and usefulness",
-                    "Cost and efficiency",
-                    "Presentation and Q&A",
-                    "Bonus",
-                )
-            )
-        ),
-    }
-    missing_pdf = [k for k, ok in pdf_checks.items() if not ok]
+    reuse_ok = all(t in brief_low for t in ("aditya-j101", "ramkadammmm", "india compliance")) and any(
+        t in brief_low for t in ("claude", "codex", "gemini")
+    )
+    record("Brief declares reuse and AI tools", reuse_ok, "MIT repos, India Compliance docs, AI coding tools")
+    sections = ("user and task", "how it works on trueforge", "test results", "models used", "known limitations")
+    missing_sections = [s for s in sections if s not in brief_low]
+    record(
+        "Brief covers required sections",
+        bpages == 1 and not missing_sections,
+        f"{bpages} page; sections: "
+        + (", ".join(sections) if not missing_sections else "missing " + ", ".join(missing_sections)),
+    )
+
+    instruction = source("agent/standard_instruction.txt").strip()
+    same = (
+        "standard_instruction.txt" in source("scripts/run_case.py")
+        and "standard_instruction.txt" in source("qa/stage_pair.py")
+        and instruction in source("docs/DEMO_RUNBOOK.md")
+    )
+    record("Same instruction for samples and live run", same, f"agent/standard_instruction.txt: {instruction!r}")
+
+    scorecard_text = source("docs/JUDGE_SCORECARD.md") if (ROOT / "docs/JUDGE_SCORECARD.md").exists() else ""
+    runbook = source("docs/DEMO_RUNBOOK.md")
+    rule = "load the input, type the instruction, and approve or reject"
+    record(
+        "Live-run rules in runbook and scorecard",
+        rule in runbook and rule in scorecard_text and "backup recording" in runbook and "7/20" in runbook,
+        "Only load / type / approve-or-reject; backup recording capped at 7/20",
+    )
+    level_terms = (
+        "0 / 7 / 14 / 20",
+        "capped at 7/20",
+        "lower one",
+        "Only what is shown counts",
+        "Live run on judges' inputs",
+        "Measured accuracy",
+        "Trust and safety",
+        "TrueForge depth",
+        "Real problem and usefulness",
+        "Cost and efficiency",
+        "Presentation and Q&A",
+        "Bonus",
+    )
+    missing_terms = [t for t in level_terms if t not in scorecard_text]
+    record(
+        "Scorecard uses PDF levels",
+        not missing_terms,
+        "docs/JUDGE_SCORECARD.md" if not missing_terms else "missing: " + ", ".join(missing_terms),
+    )
+
+    pdf_path = ROOT / ORGANISER_PDF
+    if not pdf_path.exists():
+        record("Organizer PDF coverage", False, f"{ORGANISER_PDF} not found (copy the organiser PDF there)")
+        return rows
+    digest = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    pdf_pages, pdf_raw = pdf_text(pdf_path)
+    flat = re.sub(r"\s+", "", pdf_raw).lower()
+    status = {row["check"]: row["status"] for row in rows}
+    failed = []
+    for rid, short, anchor, checks in PDF_REQUIREMENTS:
+        in_pdf = re.sub(r"\s+", "", anchor).lower() in flat
+        unmet = [c for c in checks if status.get(c) != "PASS"]
+        in_card = f"`{rid}`" in scorecard_text
+        ok = in_pdf and not unmet and in_card
+        if not ok:
+            failed.append(rid)
+        why = [] if in_pdf else ["anchor not in PDF"]
+        why += [] if in_card else ["not in scorecard"]
+        why += [f"{c}: {status.get(c, 'missing')}" for c in unmet]
+        record(f"PDF {rid}: {short}", ok, ("; ".join(checks)) if ok else "; ".join(why))
+    pinned_pdf = digest == ORGANISER_PDF_SHA256 and pdf_pages == 7
     record(
         "Organizer PDF coverage",
-        not missing_pdf,
-        "Mapped 7-page Forge-a-thon Finale PDF (must-haves 1-5, criteria 1-7 + bonus, 0/7/14/20 levels, brief reuse)"
-        if not missing_pdf
-        else "Missing organizer PDF items: " + "; ".join(missing_pdf),
+        pinned_pdf and not failed,
+        f"{len(PDF_REQUIREMENTS) - len(failed)}/{len(PDF_REQUIREMENTS)} requirements of {ORGANISER_PDF} "
+        f"({pdf_pages} pages, sha256 {digest[:12]}{'' if pinned_pdf else ' != pinned ' + ORGANISER_PDF_SHA256[:12]}) "
+        "mapped to passing checks and scorecard rows" + (f"; failing: {', '.join(failed)}" if failed else ""),
     )
     return rows
 

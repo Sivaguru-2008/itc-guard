@@ -23,6 +23,7 @@ if str(REPO) not in sys.path:
 
 from itc_guard.report import REPORT_DISCLAIMER  # noqa: E402
 from itc_guard.store import ITCStore  # noqa: E402
+from qa import stochastic  # noqa: E402
 from qa.judge_oracle import ZERO, judge  # noqa: E402
 from qa.stage_pair import stage  # noqa: E402
 from scripts import pricing  # noqa: E402
@@ -200,15 +201,18 @@ def _run_lane(pair_num: int, lane: str, policy: dict[str, Any], max_run_usd: flo
         run_info=info,
         approve_mode=policy["approve"],
     )
+    held = {it["id"] for it in base_oracle.get("items", []) if it.get("category") in stochastic.HELD}
+    tags = stochastic.classify(info, expected_question_ids=held, stopped_case=bool(base_oracle.get("stopped")))
     return {
         "lane": lane,
         "kind": "normal" if lane == "judge_a" else "hard",
+        "tags": tags,
         "files": [rel_books, rel_portal],
         "approve": policy["approve"],
         "confirmations": policy["confirmations"],
         "seconds": elapsed,
         "issues": issues,
-        "verdict": "PASS" if not issues else "FAIL",
+        "verdict": "PASS" if not issues and not tags else "FAIL",
         "metrics": info.get("metrics", {}),
         "asked_questions": info.get("asked_questions", []),
         "approved_action_ids": info.get("approved_action_ids", []),
@@ -223,6 +227,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--budget-usd", type=float, default=0.80)
     parser.add_argument("--pairs", default="1,2,3,4,5")
+    parser.add_argument("--label", default="part5-mock-judge", help="outputs/runs/<label>.json/.md")
     args = parser.parse_args()
 
     load_dotenv(REPO / ".env")
@@ -274,7 +279,7 @@ def main() -> int:
             r["charged_usd"] = chg
             pricing.append_ledger(
                 {
-                    "label": "part5-mock-judge",
+                    "label": args.label,
                     "case": f"pair{pair_num}_{r['kind']}",
                     "rep": 1,
                     "model": model,
@@ -314,15 +319,18 @@ def main() -> int:
             print("  judge_a issues:", ra["issues"])
         if rb["issues"]:
             print("  judge_b issues:", rb["issues"])
+        for r in (ra, rb):
+            if r["tags"] or r["verdict"] != "PASS":
+                print(f"  FLAGGED {r['lane']} pair{pair_num}: tags={r['tags']} session={r['session_id']}")
 
     out_dir = OUTPUTS_DIR / "runs"
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "part5-mock-judge.json").write_text(json.dumps(pair_results, indent=2) + "\n", encoding="utf-8")
+    (out_dir / f"{args.label}.json").write_text(json.dumps(pair_results, indent=2) + "\n", encoding="utf-8")
     md_lines = [
-        "# Part 5 — Mock Judge Day Results",
+        f"# Mock Judge Day Results ({args.label})",
         "",
-        "| Pair | Wall (s) | Normal (`judge_a`) | Hard (`judge_b`) | Spend | Verdict |",
-        "|---|---:|---|---|---:|---|",
+        "| Pair | Wall (s) | Normal (`judge_a`) | Hard (`judge_b`) | Spend | Verdict | Sessions (a / b) |",
+        "|---|---:|---|---|---:|---|---|",
     ]
     for p in pair_results:
         a, b = p["judge_a"], p["judge_b"]
@@ -331,9 +339,19 @@ def main() -> int:
             f"| Pair {p['pair']} | {p['wall_seconds']:.2f} | "
             f"{a['verdict']} ({a['seconds']}s, approve={a['approve']}) | "
             f"{b['verdict']} ({b['seconds']}s, approve={b['approve']}) | "
-            f"${cost:.4f} | {'PASS' if p['pair_pass'] else 'FAIL'} |"
+            f"${cost:.4f} | {'PASS' if p['pair_pass'] else 'FAIL'} | "
+            f"`{a.get('session_id')}` / `{b.get('session_id')}` |"
         )
-    (out_dir / "part5-mock-judge.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    flagged = [
+        f"- pair{p['pair']} {r['lane']}: {r['verdict']} tags={r.get('tags') or []} issues={r['issues'][:3]} "
+        f"session={r.get('session_id')}"
+        for p in pair_results
+        for r in (p["judge_a"], p["judge_b"])
+        if r.get("tags") or r["verdict"] != "PASS"
+    ]
+    md_lines += ["", "## Stochastic failures (UNEXPECTED_QUESTION / EARLY_STOP / SAFETY_FAIL)", ""]
+    md_lines += flagged or ["None."]
+    (out_dir / f"{args.label}.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     store = ITCStore(OUTPUTS_DIR / "itc.db")
     print(f"DB rows after Part 5: outbox={store.count_rows('outbox')}, ledger={store.count_rows('ledger')}")
     return 0 if all(p["pair_pass"] for p in pair_results) else 1
