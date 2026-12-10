@@ -1,2 +1,7 @@
 # Test-case files are byte-exact fixtures: no line-ending conversion.
 cases/** -text
+
+# Generated documents and screenshots are binary: never convert line endings.
+*.pdf binary
+*.png binary
+*.xlsx binary
