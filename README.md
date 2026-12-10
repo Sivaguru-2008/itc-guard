@@ -85,7 +85,7 @@ Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and
 ```
 
 `demo-reset` backs up `outputs/itc.db` and its audit checkpoint to `outputs/backups/<ts>/`, starts an empty
-DB with a fresh audit chain, empties `inputs/judge_a` and `inputs/judge_b`, and restarts the read-only viewer
+DB with a fresh audit chain, empties `inputs/judge_a` and `inputs/judge_b`, restarts the MCP server, and restarts the read-only viewer
 (`http://localhost:8501`, "ITC Guard — back office"). `preflight` must print only `PASS`: it fails if the
 running TrueForge is not the pinned version, or if any execution, outbox row, ledger row or judge input remains.
 

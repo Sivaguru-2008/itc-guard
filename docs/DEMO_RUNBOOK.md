@@ -30,7 +30,8 @@ install is missing it runs `npm ci --ignore-scripts --prefix tools\trueforge` fi
 `demo-reset` backs up `outputs/itc.db` and `outputs/itc.db.audit_checkpoint.json` to
 `outputs/backups/<UTC ts>/`, moves anything in `inputs/judge_a`, `inputs/judge_b` or loose `inputs/*.csv|*.xlsx`
 into the same backup, creates an empty DB whose audit chain starts with one `demo_reset` row, and restarts the
-read-only viewer ("ITC Guard — back office", `http://localhost:8501`).
+MCP server (it holds the DB open on Windows; it comes back in the background on `:8765`) and the read-only viewer
+("ITC Guard — back office", `http://localhost:8501`).
 
 `preflight` must print **only `PASS`**:
 

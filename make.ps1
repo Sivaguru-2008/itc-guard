@@ -50,12 +50,31 @@ $Cases = @(
     @("c17_cp1252_rupee", 40, 118, "cp1252_rupee:6", "", @("--encoding", "cp1252"))
 )
 
-function Stop-Viewer {
-    # Stop whatever listens on the viewer port (8501) so it can be restarted on the fresh DB.
-    $conns = Get-NetTCPConnection -LocalPort 8501 -State Listen -ErrorAction SilentlyContinue
+function Stop-Port([int]$Port) {
+    # Stop whatever listens on $Port (viewer 8501, MCP server 8765) so it releases outputs\itc.db.
+    $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
     foreach ($procId in ($conns | Select-Object -ExpandProperty OwningProcess -Unique)) {
         Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
     }
+    for ($i = 0; $i -lt 20; $i++) {
+        if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { return }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+function Start-Mcp {
+    # Restart the ITC Guard MCP server in the background on the fresh DB (same as .\make.ps1 serve).
+    $log = Join-Path $Root "outputs\mcp.log"
+    Start-Process -FilePath $Py -WorkingDirectory $Root -WindowStyle Hidden `
+        -ArgumentList @("-m", "itc_guard.server") -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    for ($i = 0; $i -lt 30; $i++) {
+        if (Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue) {
+            Write-Output "mcp: restarted on http://127.0.0.1:8765/mcp"
+            return
+        }
+        Start-Sleep -Seconds 1
+    }
+    Write-Output "mcp: did not listen on :8765 within 30 s (see outputs\mcp.log.err)"
 }
 
 function Start-Viewer {
@@ -77,10 +96,13 @@ function Start-Viewer {
 switch ($Target) {
     "demo-reset" {
         # Back up outputs/itc.db + audit checkpoint to outputs/backups/<ts>/, fresh DB + audit chain,
-        # empty inputs/judge_a and inputs/judge_b, restart the viewer. Then run: .\make.ps1 preflight
-        Stop-Viewer
+        # empty inputs/judge_a and inputs/judge_b, restart the viewer and the MCP server (both hold the DB
+        # open on Windows). Then run: .\make.ps1 preflight
+        Stop-Port 8501
+        Stop-Port 8765
         Push-Location $Root
         try { & $Py scripts\demo_reset.py; $code = $LASTEXITCODE } finally { Pop-Location }
+        Start-Mcp
         if ($code -ne 0) { exit $code }
         Start-Viewer
         exit 0
