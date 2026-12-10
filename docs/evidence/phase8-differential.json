@@ -1,0 +1,4276 @@
+[
+ {
+  "group": "cases",
+  "case": "c00_rubric_example",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c01_clean_40",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c02_clean_150",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c03_clean_400",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c04_dup",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c05_taxhead",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c06_value_tolerance",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c07_typo",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c08_stop_missing_column",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c08b_stop_empty",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c09_invalid",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c10_inject",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c11_formats",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c12_everything_500",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c13_ambiguous",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c14_negative_amounts",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c15_portal_headers",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c16_normalise_collision",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "cases",
+  "case": "c17_cp1252_rupee",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "outputs/heldout",
+  "case": "h01_seed90001",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "outputs/heldout",
+  "case": "h02_seed90002",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "outputs/heldout",
+  "case": "h03_seed90003",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "outputs/heldout",
+  "case": "h04_seed90004",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "outputs/heldout",
+  "case": "h05_seed90005",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b01_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b02_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b03_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b04_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b05_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b06_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b07_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b08_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b09_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b10_normal",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b11_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b12_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b13_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b14_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b15_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b16_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b17_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b18_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b19_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b20_hard",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b21_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b22_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b23_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b24_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b25_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b26_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b27_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b28_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b29_adv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/blind_heldout",
+  "case": "b30_adv_stop_missing_col",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g01_1row_clean",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g02_5rows_all_mismatch",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g03_25rows_mostly_match",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g04_100rows_mostly_missing",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g05_150rows_high_dup",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g06_250rows_mixed",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g07_500rows_mixed",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g08_500rows_max_bytes",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g09_40rows_unusual_inv",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "tests/generated",
+  "case": "g10_50rows_100pct_clean",
+  "edits": [],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "delta_1",
+  "edits": [
+   "delta_1"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "delta_1.004",
+  "edits": [
+   "delta_1.004"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "delta_1.005",
+  "edits": [
+   "delta_1.005"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "delta_0.995",
+  "edits": [
+   "delta_0.995"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "exempt",
+  "edits": [
+   "exempt"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "cess_only",
+  "edits": [
+   "cess_only"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "two_vendors",
+  "edits": [
+   "two_vendors"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "tie",
+  "edits": [
+   "tie"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "duplicate_candidate",
+  "edits": [
+   "duplicate_candidate"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "mixed_tax",
+  "edits": [
+   "mixed_tax"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "crores",
+  "edits": [
+   "crores"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "rows_1",
+  "edits": [
+   "rows_1"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "rows_499",
+  "edits": [
+   "rows_499"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "rows_500",
+  "edits": [
+   "rows_500"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "rows_501",
+  "edits": [
+   "rows_501"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "under_2mb",
+  "edits": [
+   "under_2mb"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "over_2mb",
+  "edits": [
+   "over_2mb"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "empty_2b",
+  "edits": [
+   "empty_2b"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "same_file",
+  "edits": [
+   "same_file"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "other_month",
+  "edits": [
+   "other_month"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "invoice_injection",
+  "edits": [
+   "invoice_injection"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "header_injection",
+  "edits": [
+   "header_injection"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "supplier_injection",
+  "edits": [
+   "supplier_injection"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "no_cess",
+  "edits": [
+   "no_cess"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "no_sgst",
+  "edits": [
+   "no_sgst"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "dash",
+  "edits": [
+   "dash"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "impossible_date",
+  "edits": [
+   "impossible_date"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edge",
+  "case": "zero_bytes",
+  "edits": [
+   "zero_bytes"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "xlsx",
+  "edits": [
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "cp1252",
+  "edits": [
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "bom",
+  "edits": [
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "no_bom",
+  "edits": [
+   "no_bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "slash_dates",
+  "edits": [
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "short_dates",
+  "edits": [
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "zero_loss",
+  "edits": [
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "scientific",
+  "edits": [
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "indian",
+  "edits": [
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "text_spaces",
+  "edits": [
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "total_row",
+  "edits": [
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "blank_row",
+  "edits": [
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "trailing_columns",
+  "edits": [
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "reorder",
+  "edits": [
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "extra",
+  "edits": [
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "header_case",
+  "edits": [
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "gstin_case",
+  "edits": [
+   "gstin_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "gstin_spaces",
+  "edits": [
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "unicode",
+  "edits": [
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "rename",
+  "edits": [
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "edit",
+  "case": "two_sheets",
+  "edits": [
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair1_normal",
+  "edits": [
+   "changed_value"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair1_hard",
+  "edits": [
+   "xlsx",
+   "zero_loss",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair2_normal",
+  "edits": [
+   "add_book"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair2_hard",
+  "edits": [
+   "tie",
+   "unicode",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair3_normal",
+  "edits": [
+   "remove_book"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair3_hard",
+  "edits": [
+   "cp1252",
+   "total_row",
+   "cess_only"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair4_normal",
+  "edits": [
+   "company"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair4_hard",
+  "edits": [
+   "rows_501",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair5_normal",
+  "edits": [
+   "added_match"
+  ],
+  "difference": null
+ },
+ {
+  "group": "reserved",
+  "case": "pair5_hard",
+  "edits": [
+   "empty_2b",
+   "added_flags",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "0",
+  "edits": [
+   "reorder",
+   "cp1252",
+   "indian",
+   "gstin_case",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "1",
+  "edits": [
+   "unicode",
+   "bom",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "2",
+  "edits": [
+   "bom",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "3",
+  "edits": [
+   "unicode",
+   "gstin_spaces",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "4",
+  "edits": [
+   "text_spaces",
+   "no_bom",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "5",
+  "edits": [
+   "indian",
+   "blank_row",
+   "gstin_case",
+   "xlsx",
+   "extra",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "6",
+  "edits": [
+   "bom",
+   "header_case",
+   "indian",
+   "cp1252",
+   "xlsx",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "7",
+  "edits": [
+   "slash_dates",
+   "trailing_columns",
+   "cp1252",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "8",
+  "edits": [
+   "blank_row",
+   "trailing_columns",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "9",
+  "edits": [
+   "rename",
+   "blank_row",
+   "indian",
+   "slash_dates",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "10",
+  "edits": [
+   "cp1252",
+   "reorder",
+   "header_case",
+   "xlsx",
+   "zero_loss",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "11",
+  "edits": [
+   "gstin_spaces",
+   "extra",
+   "rename",
+   "gstin_case",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "12",
+  "edits": [
+   "indian",
+   "gstin_case",
+   "blank_row",
+   "slash_dates",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "13",
+  "edits": [
+   "text_spaces",
+   "short_dates",
+   "scientific",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "14",
+  "edits": [
+   "rename",
+   "gstin_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "15",
+  "edits": [
+   "xlsx",
+   "gstin_case",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "16",
+  "edits": [
+   "header_case",
+   "two_sheets",
+   "text_spaces",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "17",
+  "edits": [
+   "reorder",
+   "text_spaces",
+   "blank_row",
+   "rename",
+   "short_dates",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "18",
+  "edits": [
+   "no_bom",
+   "extra",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "19",
+  "edits": [
+   "cp1252",
+   "gstin_case",
+   "no_bom",
+   "rename",
+   "zero_loss",
+   "trailing_columns",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "20",
+  "edits": [
+   "slash_dates",
+   "indian",
+   "no_bom",
+   "total_row",
+   "short_dates",
+   "xlsx",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "21",
+  "edits": [
+   "reorder",
+   "two_sheets",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "22",
+  "edits": [
+   "scientific",
+   "xlsx",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "23",
+  "edits": [
+   "bom",
+   "xlsx",
+   "unicode",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "24",
+  "edits": [
+   "trailing_columns",
+   "unicode",
+   "short_dates",
+   "zero_loss",
+   "rename",
+   "gstin_spaces",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "25",
+  "edits": [
+   "xlsx",
+   "zero_loss",
+   "text_spaces",
+   "header_case",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "26",
+  "edits": [
+   "zero_loss",
+   "two_sheets",
+   "reorder",
+   "gstin_spaces",
+   "cp1252",
+   "slash_dates",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "27",
+  "edits": [
+   "header_case",
+   "indian",
+   "text_spaces",
+   "zero_loss",
+   "bom",
+   "gstin_case",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "28",
+  "edits": [
+   "slash_dates",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "29",
+  "edits": [
+   "bom",
+   "blank_row",
+   "text_spaces",
+   "two_sheets",
+   "gstin_case",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "30",
+  "edits": [
+   "text_spaces",
+   "rename",
+   "xlsx",
+   "zero_loss",
+   "indian",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "31",
+  "edits": [
+   "header_case",
+   "no_bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "32",
+  "edits": [
+   "zero_loss",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "33",
+  "edits": [
+   "short_dates",
+   "scientific",
+   "indian",
+   "header_case",
+   "gstin_case",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "34",
+  "edits": [
+   "blank_row",
+   "unicode",
+   "xlsx",
+   "scientific",
+   "rename",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "35",
+  "edits": [
+   "total_row",
+   "slash_dates",
+   "two_sheets",
+   "rename",
+   "text_spaces",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "36",
+  "edits": [
+   "cp1252",
+   "xlsx",
+   "text_spaces",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "37",
+  "edits": [
+   "rename",
+   "bom",
+   "gstin_case",
+   "cp1252",
+   "blank_row",
+   "extra",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "38",
+  "edits": [
+   "reorder",
+   "two_sheets",
+   "no_bom",
+   "bom",
+   "blank_row",
+   "extra",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "39",
+  "edits": [
+   "indian",
+   "trailing_columns",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "40",
+  "edits": [
+   "unicode",
+   "gstin_case",
+   "cp1252",
+   "scientific",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "41",
+  "edits": [
+   "total_row",
+   "scientific",
+   "short_dates",
+   "trailing_columns",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "42",
+  "edits": [
+   "no_bom",
+   "xlsx",
+   "indian",
+   "scientific",
+   "gstin_spaces",
+   "slash_dates",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "43",
+  "edits": [
+   "text_spaces",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "44",
+  "edits": [
+   "gstin_case",
+   "gstin_spaces",
+   "no_bom",
+   "short_dates",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "45",
+  "edits": [
+   "reorder",
+   "header_case",
+   "indian",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "46",
+  "edits": [
+   "trailing_columns",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "47",
+  "edits": [
+   "bom",
+   "reorder",
+   "gstin_spaces",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "48",
+  "edits": [
+   "total_row",
+   "slash_dates",
+   "gstin_spaces",
+   "unicode",
+   "text_spaces",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "49",
+  "edits": [
+   "blank_row",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "50",
+  "edits": [
+   "indian",
+   "blank_row",
+   "scientific",
+   "header_case",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "51",
+  "edits": [
+   "gstin_case",
+   "gstin_spaces",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "52",
+  "edits": [
+   "cp1252",
+   "gstin_case",
+   "header_case",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "53",
+  "edits": [
+   "zero_loss",
+   "extra",
+   "gstin_case",
+   "header_case",
+   "unicode",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "54",
+  "edits": [
+   "extra",
+   "gstin_spaces",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "55",
+  "edits": [
+   "zero_loss",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "56",
+  "edits": [
+   "xlsx",
+   "header_case",
+   "gstin_case",
+   "text_spaces",
+   "reorder",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "57",
+  "edits": [
+   "blank_row",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "58",
+  "edits": [
+   "zero_loss",
+   "two_sheets",
+   "rename",
+   "cp1252",
+   "unicode",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "59",
+  "edits": [
+   "bom",
+   "extra",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "60",
+  "edits": [
+   "text_spaces",
+   "unicode",
+   "slash_dates",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "61",
+  "edits": [
+   "short_dates",
+   "gstin_spaces",
+   "zero_loss",
+   "total_row",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "62",
+  "edits": [
+   "short_dates",
+   "bom",
+   "scientific",
+   "extra",
+   "text_spaces",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "63",
+  "edits": [
+   "extra",
+   "text_spaces",
+   "indian",
+   "header_case",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "64",
+  "edits": [
+   "no_bom",
+   "rename",
+   "trailing_columns",
+   "gstin_spaces",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "65",
+  "edits": [
+   "text_spaces",
+   "two_sheets",
+   "gstin_case",
+   "scientific",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "66",
+  "edits": [
+   "text_spaces",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "67",
+  "edits": [
+   "no_bom",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "68",
+  "edits": [
+   "extra",
+   "gstin_case",
+   "no_bom",
+   "scientific",
+   "reorder",
+   "header_case",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "69",
+  "edits": [
+   "cp1252",
+   "no_bom",
+   "short_dates",
+   "bom",
+   "blank_row",
+   "total_row",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "70",
+  "edits": [
+   "text_spaces",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "71",
+  "edits": [
+   "gstin_case",
+   "rename",
+   "xlsx",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "72",
+  "edits": [
+   "rename",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "73",
+  "edits": [
+   "no_bom",
+   "gstin_case",
+   "header_case",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "74",
+  "edits": [
+   "gstin_case",
+   "no_bom",
+   "total_row",
+   "rename",
+   "text_spaces",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "75",
+  "edits": [
+   "unicode",
+   "reorder",
+   "extra",
+   "cp1252",
+   "gstin_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "76",
+  "edits": [
+   "extra",
+   "trailing_columns",
+   "zero_loss",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "77",
+  "edits": [
+   "total_row",
+   "zero_loss",
+   "scientific",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "78",
+  "edits": [
+   "no_bom",
+   "text_spaces",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "79",
+  "edits": [
+   "extra",
+   "blank_row",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "80",
+  "edits": [
+   "trailing_columns",
+   "gstin_spaces",
+   "reorder",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "81",
+  "edits": [
+   "extra",
+   "total_row",
+   "gstin_spaces",
+   "unicode",
+   "trailing_columns",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "82",
+  "edits": [
+   "header_case",
+   "gstin_case",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "83",
+  "edits": [
+   "extra",
+   "bom",
+   "slash_dates",
+   "trailing_columns",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "84",
+  "edits": [
+   "text_spaces",
+   "cp1252",
+   "header_case",
+   "xlsx",
+   "gstin_case",
+   "total_row",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "85",
+  "edits": [
+   "rename",
+   "no_bom",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "86",
+  "edits": [
+   "gstin_spaces",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "87",
+  "edits": [
+   "zero_loss",
+   "gstin_spaces",
+   "no_bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "88",
+  "edits": [
+   "zero_loss",
+   "total_row",
+   "short_dates",
+   "xlsx",
+   "gstin_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "89",
+  "edits": [
+   "rename",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "90",
+  "edits": [
+   "bom",
+   "header_case",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "91",
+  "edits": [
+   "unicode",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "92",
+  "edits": [
+   "gstin_case",
+   "unicode",
+   "gstin_spaces",
+   "rename",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "93",
+  "edits": [
+   "unicode",
+   "blank_row",
+   "no_bom",
+   "bom",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "94",
+  "edits": [
+   "short_dates",
+   "no_bom",
+   "indian",
+   "text_spaces",
+   "reorder",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "95",
+  "edits": [
+   "gstin_case",
+   "gstin_spaces",
+   "slash_dates",
+   "header_case",
+   "xlsx",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "96",
+  "edits": [
+   "total_row",
+   "trailing_columns",
+   "zero_loss",
+   "no_bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "97",
+  "edits": [
+   "reorder",
+   "blank_row",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "98",
+  "edits": [
+   "unicode",
+   "cp1252",
+   "blank_row",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "99",
+  "edits": [
+   "trailing_columns",
+   "zero_loss",
+   "short_dates",
+   "scientific",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "100",
+  "edits": [
+   "extra",
+   "two_sheets",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "101",
+  "edits": [
+   "zero_loss",
+   "gstin_spaces",
+   "blank_row",
+   "extra",
+   "cp1252",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "102",
+  "edits": [
+   "rename",
+   "blank_row",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "103",
+  "edits": [
+   "extra",
+   "zero_loss",
+   "bom",
+   "no_bom",
+   "trailing_columns",
+   "two_sheets",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "104",
+  "edits": [
+   "zero_loss",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "105",
+  "edits": [
+   "blank_row",
+   "unicode",
+   "no_bom",
+   "xlsx",
+   "text_spaces",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "106",
+  "edits": [
+   "header_case",
+   "xlsx",
+   "gstin_spaces",
+   "gstin_case",
+   "two_sheets",
+   "cp1252",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "107",
+  "edits": [
+   "rename",
+   "unicode",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "108",
+  "edits": [
+   "bom",
+   "trailing_columns",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "109",
+  "edits": [
+   "scientific",
+   "extra",
+   "rename",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "110",
+  "edits": [
+   "rename",
+   "scientific",
+   "reorder",
+   "header_case",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "111",
+  "edits": [
+   "total_row",
+   "header_case",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "112",
+  "edits": [
+   "unicode",
+   "rename",
+   "text_spaces",
+   "extra",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "113",
+  "edits": [
+   "two_sheets",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "114",
+  "edits": [
+   "unicode",
+   "no_bom",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "115",
+  "edits": [
+   "zero_loss",
+   "no_bom",
+   "gstin_spaces",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "116",
+  "edits": [
+   "rename",
+   "gstin_spaces",
+   "text_spaces",
+   "xlsx",
+   "no_bom",
+   "slash_dates",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "117",
+  "edits": [
+   "short_dates",
+   "two_sheets",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "118",
+  "edits": [
+   "two_sheets",
+   "short_dates",
+   "text_spaces",
+   "no_bom",
+   "blank_row",
+   "unicode",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "119",
+  "edits": [
+   "short_dates",
+   "gstin_spaces",
+   "rename",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "120",
+  "edits": [
+   "scientific",
+   "zero_loss",
+   "unicode",
+   "extra",
+   "bom",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "121",
+  "edits": [
+   "zero_loss",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "122",
+  "edits": [
+   "zero_loss",
+   "rename",
+   "text_spaces",
+   "bom",
+   "blank_row",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "123",
+  "edits": [
+   "indian",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "124",
+  "edits": [
+   "gstin_spaces",
+   "xlsx",
+   "short_dates",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "125",
+  "edits": [
+   "scientific",
+   "rename",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "126",
+  "edits": [
+   "cp1252",
+   "unicode",
+   "extra",
+   "scientific",
+   "short_dates",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "127",
+  "edits": [
+   "rename",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "128",
+  "edits": [
+   "trailing_columns",
+   "gstin_case",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "129",
+  "edits": [
+   "gstin_case",
+   "indian",
+   "cp1252",
+   "trailing_columns",
+   "scientific",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "130",
+  "edits": [
+   "reorder",
+   "indian",
+   "extra",
+   "unicode",
+   "xlsx",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "131",
+  "edits": [
+   "blank_row",
+   "gstin_case",
+   "bom",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "132",
+  "edits": [
+   "slash_dates",
+   "reorder",
+   "cp1252",
+   "short_dates",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "133",
+  "edits": [
+   "blank_row",
+   "header_case",
+   "total_row",
+   "unicode",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "134",
+  "edits": [
+   "gstin_case",
+   "zero_loss",
+   "gstin_spaces",
+   "slash_dates",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "135",
+  "edits": [
+   "blank_row",
+   "unicode",
+   "indian",
+   "header_case",
+   "text_spaces",
+   "no_bom",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "136",
+  "edits": [
+   "reorder",
+   "gstin_case",
+   "cp1252",
+   "two_sheets",
+   "header_case",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "137",
+  "edits": [
+   "short_dates",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "138",
+  "edits": [
+   "trailing_columns",
+   "extra",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "139",
+  "edits": [
+   "rename",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "140",
+  "edits": [
+   "xlsx",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "141",
+  "edits": [
+   "xlsx",
+   "unicode",
+   "header_case",
+   "short_dates",
+   "extra",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "142",
+  "edits": [
+   "two_sheets",
+   "header_case",
+   "short_dates",
+   "rename",
+   "text_spaces",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "143",
+  "edits": [
+   "cp1252",
+   "xlsx",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "144",
+  "edits": [
+   "cp1252",
+   "extra",
+   "bom",
+   "short_dates",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "145",
+  "edits": [
+   "gstin_case",
+   "xlsx",
+   "extra",
+   "rename",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "146",
+  "edits": [
+   "slash_dates",
+   "rename",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "147",
+  "edits": [
+   "two_sheets",
+   "slash_dates",
+   "trailing_columns",
+   "extra",
+   "gstin_spaces",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "148",
+  "edits": [
+   "two_sheets",
+   "cp1252",
+   "trailing_columns",
+   "blank_row",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "149",
+  "edits": [
+   "no_bom",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "150",
+  "edits": [
+   "trailing_columns",
+   "zero_loss",
+   "scientific",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "151",
+  "edits": [
+   "reorder",
+   "zero_loss",
+   "blank_row",
+   "text_spaces",
+   "unicode",
+   "no_bom",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "152",
+  "edits": [
+   "two_sheets",
+   "slash_dates",
+   "trailing_columns",
+   "zero_loss",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "153",
+  "edits": [
+   "bom",
+   "cp1252",
+   "indian",
+   "reorder",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "154",
+  "edits": [
+   "trailing_columns",
+   "header_case",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "155",
+  "edits": [
+   "gstin_case",
+   "gstin_spaces",
+   "text_spaces",
+   "reorder",
+   "rename",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "156",
+  "edits": [
+   "reorder",
+   "scientific",
+   "blank_row",
+   "slash_dates",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "157",
+  "edits": [
+   "header_case",
+   "scientific",
+   "short_dates",
+   "xlsx",
+   "gstin_spaces",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "158",
+  "edits": [
+   "scientific",
+   "no_bom",
+   "cp1252",
+   "reorder",
+   "total_row",
+   "extra",
+   "gstin_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "159",
+  "edits": [
+   "short_dates",
+   "extra",
+   "scientific",
+   "gstin_case",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "160",
+  "edits": [
+   "gstin_case",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "161",
+  "edits": [
+   "zero_loss",
+   "gstin_spaces",
+   "short_dates",
+   "scientific",
+   "header_case",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "162",
+  "edits": [
+   "two_sheets",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "163",
+  "edits": [
+   "rename",
+   "extra",
+   "unicode",
+   "short_dates",
+   "header_case",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "164",
+  "edits": [
+   "text_spaces",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "165",
+  "edits": [
+   "cp1252",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "166",
+  "edits": [
+   "two_sheets",
+   "rename",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "167",
+  "edits": [
+   "bom",
+   "total_row",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "168",
+  "edits": [
+   "no_bom",
+   "gstin_case",
+   "blank_row",
+   "trailing_columns",
+   "short_dates",
+   "scientific",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "169",
+  "edits": [
+   "gstin_case",
+   "rename",
+   "short_dates",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "170",
+  "edits": [
+   "unicode",
+   "total_row",
+   "rename",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "171",
+  "edits": [
+   "trailing_columns",
+   "reorder",
+   "no_bom",
+   "extra",
+   "short_dates",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "172",
+  "edits": [
+   "zero_loss",
+   "two_sheets",
+   "text_spaces",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "173",
+  "edits": [
+   "header_case",
+   "gstin_case",
+   "blank_row",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "174",
+  "edits": [
+   "extra",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "175",
+  "edits": [
+   "scientific",
+   "cp1252",
+   "unicode",
+   "gstin_case",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "176",
+  "edits": [
+   "cp1252",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "177",
+  "edits": [
+   "header_case",
+   "reorder",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "178",
+  "edits": [
+   "gstin_spaces",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "179",
+  "edits": [
+   "no_bom",
+   "bom",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "180",
+  "edits": [
+   "bom",
+   "xlsx",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "181",
+  "edits": [
+   "no_bom",
+   "cp1252",
+   "total_row",
+   "unicode",
+   "zero_loss",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "182",
+  "edits": [
+   "blank_row",
+   "scientific",
+   "rename",
+   "total_row",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "183",
+  "edits": [
+   "bom",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "184",
+  "edits": [
+   "xlsx",
+   "scientific",
+   "total_row",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "185",
+  "edits": [
+   "slash_dates",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "186",
+  "edits": [
+   "reorder",
+   "gstin_spaces",
+   "extra",
+   "no_bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "187",
+  "edits": [
+   "header_case",
+   "unicode",
+   "slash_dates",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "188",
+  "edits": [
+   "scientific",
+   "indian",
+   "xlsx",
+   "two_sheets",
+   "bom",
+   "rename",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "189",
+  "edits": [
+   "indian",
+   "slash_dates",
+   "unicode",
+   "gstin_spaces",
+   "no_bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "190",
+  "edits": [
+   "short_dates",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "191",
+  "edits": [
+   "gstin_spaces",
+   "gstin_case",
+   "rename",
+   "slash_dates",
+   "trailing_columns",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "192",
+  "edits": [
+   "text_spaces",
+   "bom",
+   "extra",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "193",
+  "edits": [
+   "extra",
+   "short_dates",
+   "text_spaces",
+   "gstin_spaces",
+   "indian",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "194",
+  "edits": [
+   "bom",
+   "unicode",
+   "slash_dates",
+   "blank_row",
+   "trailing_columns",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "195",
+  "edits": [
+   "trailing_columns",
+   "cp1252",
+   "zero_loss",
+   "unicode",
+   "two_sheets",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "196",
+  "edits": [
+   "gstin_case",
+   "xlsx",
+   "zero_loss",
+   "reorder",
+   "total_row",
+   "bom",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "197",
+  "edits": [
+   "xlsx",
+   "slash_dates",
+   "short_dates",
+   "two_sheets",
+   "zero_loss",
+   "no_bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "198",
+  "edits": [
+   "unicode",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "199",
+  "edits": [
+   "trailing_columns",
+   "indian",
+   "text_spaces",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "200",
+  "edits": [
+   "zero_loss",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "201",
+  "edits": [
+   "total_row",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "202",
+  "edits": [
+   "two_sheets",
+   "header_case",
+   "reorder",
+   "zero_loss",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "203",
+  "edits": [
+   "cp1252",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "204",
+  "edits": [
+   "bom",
+   "unicode",
+   "zero_loss",
+   "slash_dates",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "205",
+  "edits": [
+   "header_case",
+   "no_bom",
+   "gstin_spaces",
+   "two_sheets",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "206",
+  "edits": [
+   "bom",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "207",
+  "edits": [
+   "rename",
+   "scientific",
+   "short_dates",
+   "xlsx",
+   "blank_row",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "208",
+  "edits": [
+   "gstin_case",
+   "zero_loss",
+   "cp1252",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "209",
+  "edits": [
+   "xlsx",
+   "short_dates",
+   "unicode",
+   "text_spaces",
+   "bom",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "210",
+  "edits": [
+   "xlsx",
+   "trailing_columns",
+   "short_dates",
+   "two_sheets",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "211",
+  "edits": [
+   "blank_row",
+   "scientific",
+   "xlsx",
+   "total_row",
+   "gstin_spaces",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "212",
+  "edits": [
+   "rename",
+   "cp1252",
+   "unicode",
+   "two_sheets",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "213",
+  "edits": [
+   "reorder",
+   "scientific",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "214",
+  "edits": [
+   "blank_row",
+   "reorder",
+   "text_spaces",
+   "gstin_spaces",
+   "extra",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "215",
+  "edits": [
+   "two_sheets",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "216",
+  "edits": [
+   "two_sheets",
+   "short_dates",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "217",
+  "edits": [
+   "scientific",
+   "short_dates",
+   "indian",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "218",
+  "edits": [
+   "short_dates",
+   "no_bom",
+   "blank_row",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "219",
+  "edits": [
+   "two_sheets",
+   "total_row",
+   "gstin_case",
+   "cp1252",
+   "rename",
+   "no_bom",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "220",
+  "edits": [
+   "scientific",
+   "two_sheets",
+   "extra",
+   "indian",
+   "trailing_columns",
+   "reorder",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "221",
+  "edits": [
+   "reorder",
+   "bom",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "222",
+  "edits": [
+   "scientific",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "223",
+  "edits": [
+   "blank_row",
+   "extra",
+   "zero_loss",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "224",
+  "edits": [
+   "zero_loss",
+   "extra"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "225",
+  "edits": [
+   "scientific",
+   "short_dates",
+   "slash_dates",
+   "zero_loss",
+   "blank_row",
+   "unicode",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "226",
+  "edits": [
+   "cp1252",
+   "gstin_spaces",
+   "unicode",
+   "two_sheets",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "227",
+  "edits": [
+   "blank_row",
+   "bom",
+   "extra",
+   "scientific",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "228",
+  "edits": [
+   "scientific",
+   "unicode",
+   "two_sheets",
+   "rename",
+   "extra",
+   "gstin_case",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "229",
+  "edits": [
+   "slash_dates",
+   "scientific",
+   "gstin_spaces",
+   "reorder",
+   "indian",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "230",
+  "edits": [
+   "short_dates",
+   "text_spaces",
+   "gstin_spaces",
+   "xlsx",
+   "reorder",
+   "unicode",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "231",
+  "edits": [
+   "slash_dates",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "232",
+  "edits": [
+   "no_bom",
+   "scientific",
+   "bom",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "233",
+  "edits": [
+   "two_sheets",
+   "short_dates",
+   "gstin_case",
+   "scientific",
+   "header_case",
+   "zero_loss",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "234",
+  "edits": [
+   "indian",
+   "cp1252",
+   "unicode",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "235",
+  "edits": [
+   "gstin_case",
+   "cp1252",
+   "scientific",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "236",
+  "edits": [
+   "blank_row",
+   "header_case",
+   "two_sheets",
+   "bom",
+   "trailing_columns",
+   "slash_dates",
+   "gstin_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "237",
+  "edits": [
+   "header_case",
+   "short_dates",
+   "scientific",
+   "reorder",
+   "cp1252",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "238",
+  "edits": [
+   "bom",
+   "reorder",
+   "two_sheets",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "239",
+  "edits": [
+   "zero_loss",
+   "slash_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "240",
+  "edits": [
+   "cp1252",
+   "two_sheets",
+   "total_row",
+   "slash_dates",
+   "gstin_case",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "241",
+  "edits": [
+   "gstin_spaces",
+   "no_bom",
+   "blank_row",
+   "bom",
+   "scientific",
+   "short_dates",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "242",
+  "edits": [
+   "xlsx",
+   "header_case",
+   "gstin_case",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "243",
+  "edits": [
+   "total_row",
+   "reorder",
+   "cp1252",
+   "extra",
+   "text_spaces",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "244",
+  "edits": [
+   "reorder",
+   "trailing_columns",
+   "unicode",
+   "extra",
+   "bom",
+   "blank_row",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "245",
+  "edits": [
+   "text_spaces",
+   "header_case",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "246",
+  "edits": [
+   "gstin_case",
+   "trailing_columns"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "247",
+  "edits": [
+   "total_row",
+   "xlsx",
+   "blank_row",
+   "header_case",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "248",
+  "edits": [
+   "header_case",
+   "zero_loss",
+   "extra",
+   "no_bom",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "249",
+  "edits": [
+   "unicode",
+   "rename",
+   "indian",
+   "header_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "250",
+  "edits": [
+   "trailing_columns",
+   "short_dates",
+   "gstin_spaces",
+   "bom",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "251",
+  "edits": [
+   "trailing_columns",
+   "unicode",
+   "rename",
+   "extra",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "252",
+  "edits": [
+   "xlsx",
+   "text_spaces",
+   "gstin_spaces",
+   "slash_dates",
+   "zero_loss",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "253",
+  "edits": [
+   "gstin_spaces",
+   "trailing_columns",
+   "reorder",
+   "slash_dates",
+   "scientific",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "254",
+  "edits": [
+   "gstin_case",
+   "indian",
+   "reorder",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "255",
+  "edits": [
+   "total_row",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "256",
+  "edits": [
+   "text_spaces",
+   "reorder",
+   "blank_row",
+   "trailing_columns",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "257",
+  "edits": [
+   "reorder",
+   "no_bom",
+   "indian",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "258",
+  "edits": [
+   "bom",
+   "slash_dates",
+   "gstin_spaces",
+   "reorder",
+   "zero_loss",
+   "rename",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "259",
+  "edits": [
+   "gstin_spaces",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "260",
+  "edits": [
+   "bom",
+   "reorder",
+   "unicode"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "261",
+  "edits": [
+   "xlsx",
+   "short_dates",
+   "cp1252",
+   "gstin_spaces",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "262",
+  "edits": [
+   "gstin_spaces",
+   "reorder",
+   "extra",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "263",
+  "edits": [
+   "reorder",
+   "total_row",
+   "trailing_columns",
+   "indian",
+   "slash_dates",
+   "extra",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "264",
+  "edits": [
+   "text_spaces",
+   "gstin_spaces",
+   "zero_loss",
+   "gstin_case",
+   "short_dates",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "265",
+  "edits": [
+   "header_case",
+   "total_row",
+   "two_sheets",
+   "gstin_case",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "266",
+  "edits": [
+   "gstin_spaces",
+   "no_bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "267",
+  "edits": [
+   "xlsx",
+   "extra",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "268",
+  "edits": [
+   "gstin_spaces",
+   "total_row",
+   "cp1252",
+   "reorder",
+   "no_bom",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "269",
+  "edits": [
+   "xlsx",
+   "bom"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "270",
+  "edits": [
+   "blank_row",
+   "bom",
+   "text_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "271",
+  "edits": [
+   "two_sheets",
+   "blank_row",
+   "total_row",
+   "short_dates",
+   "rename"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "272",
+  "edits": [
+   "blank_row",
+   "bom",
+   "header_case",
+   "total_row",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "273",
+  "edits": [
+   "two_sheets",
+   "unicode",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "274",
+  "edits": [
+   "extra",
+   "blank_row",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "275",
+  "edits": [
+   "unicode",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "276",
+  "edits": [
+   "bom",
+   "zero_loss",
+   "total_row",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "277",
+  "edits": [
+   "short_dates",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "278",
+  "edits": [
+   "header_case",
+   "indian",
+   "cp1252",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "279",
+  "edits": [
+   "blank_row",
+   "cp1252",
+   "header_case",
+   "short_dates",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "280",
+  "edits": [
+   "extra",
+   "bom",
+   "indian",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "281",
+  "edits": [
+   "text_spaces",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "282",
+  "edits": [
+   "cp1252",
+   "header_case",
+   "trailing_columns",
+   "total_row",
+   "slash_dates",
+   "no_bom",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "283",
+  "edits": [
+   "xlsx",
+   "slash_dates",
+   "gstin_case",
+   "indian",
+   "extra",
+   "trailing_columns",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "284",
+  "edits": [
+   "indian",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "285",
+  "edits": [
+   "text_spaces",
+   "trailing_columns",
+   "unicode",
+   "extra",
+   "bom",
+   "indian"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "286",
+  "edits": [
+   "bom",
+   "total_row",
+   "two_sheets",
+   "unicode",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "287",
+  "edits": [
+   "xlsx",
+   "total_row",
+   "indian",
+   "no_bom",
+   "short_dates",
+   "reorder"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "288",
+  "edits": [
+   "header_case",
+   "two_sheets",
+   "rename",
+   "cp1252"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "289",
+  "edits": [
+   "short_dates",
+   "bom",
+   "extra",
+   "xlsx"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "290",
+  "edits": [
+   "total_row",
+   "header_case",
+   "unicode",
+   "xlsx",
+   "slash_dates",
+   "scientific"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "291",
+  "edits": [
+   "header_case",
+   "gstin_case",
+   "bom",
+   "trailing_columns",
+   "two_sheets",
+   "no_bom",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "292",
+  "edits": [
+   "text_spaces",
+   "slash_dates",
+   "total_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "293",
+  "edits": [
+   "header_case",
+   "no_bom",
+   "scientific",
+   "gstin_case",
+   "gstin_spaces"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "294",
+  "edits": [
+   "cp1252",
+   "header_case",
+   "zero_loss"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "295",
+  "edits": [
+   "header_case",
+   "total_row",
+   "unicode",
+   "two_sheets"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "296",
+  "edits": [
+   "indian",
+   "blank_row"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "297",
+  "edits": [
+   "blank_row",
+   "trailing_columns",
+   "cp1252",
+   "total_row",
+   "no_bom",
+   "gstin_case"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "298",
+  "edits": [
+   "gstin_spaces",
+   "gstin_case",
+   "short_dates"
+  ],
+  "difference": null
+ },
+ {
+  "group": "fuzz",
+  "case": "299",
+  "edits": [
+   "unicode",
+   "zero_loss",
+   "xlsx",
+   "extra"
+  ],
+  "difference": null
+ }
+]
