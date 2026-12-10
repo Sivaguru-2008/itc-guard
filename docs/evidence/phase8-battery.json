@@ -1,0 +1,1048 @@
+{
+  "summary": {
+    "model": "tfy-gateway/gpt-6-luna",
+    "reps3_pass": 57,
+    "reps3_total": 57,
+    "reps3_median_s": 21.0,
+    "reps3_p90_s": 30.0,
+    "reps3_spend_usd": 0.128329,
+    "judge_lanes_pass": 30,
+    "judge_lanes_total": 30,
+    "judge_days": 3,
+    "judge_slowest_pair_s": 27.31,
+    "judge_median_pair_s": 17.0,
+    "phase_spend_usd": 0.424782,
+    "flagged": 0
+  },
+  "reps3": {
+    "sources": [
+      "phase8-reps3-20261210T150835Z.json",
+      "phase8-reps3-tail-20261210T153329Z.json"
+    ],
+    "rows": [
+      {
+        "case": "c00_rubric_example",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g7zs231ddtr26yfgxaf47n",
+        "seconds": 28.484,
+        "charged_usd": 0.002565,
+        "log": "c00_rubric_example-20261210T150909Z.json"
+      },
+      {
+        "case": "c01_clean_40",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g80wka2zh707p1scakztcg",
+        "seconds": 14.11,
+        "charged_usd": 0.001486,
+        "log": "c01_clean_40-20261210T150931Z.json"
+      },
+      {
+        "case": "c02_clean_150",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g81jd6epga9zczxbdqdzh7",
+        "seconds": 14.438,
+        "charged_usd": 0.001752,
+        "log": "c02_clean_150-20261210T150954Z.json"
+      },
+      {
+        "case": "c03_clean_400",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g828dc0mj63mrhwa2g3dax",
+        "seconds": 13.125,
+        "charged_usd": 0.000795,
+        "log": "c03_clean_400-20261210T151015Z.json"
+      },
+      {
+        "case": "c04_dup",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g82x5cp1fqa1jbycx90eec",
+        "seconds": 21.453,
+        "charged_usd": 0.002152,
+        "log": "c04_dup-20261210T151044Z.json"
+      },
+      {
+        "case": "c05_taxhead",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g83t0tjx1ywa89wrkft2kc",
+        "seconds": 22.391,
+        "charged_usd": 0.002237,
+        "log": "c05_taxhead-20261210T151115Z.json"
+      },
+      {
+        "case": "c06_value_tolerance",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g84qw2dtgr6emeeq8gz5th",
+        "seconds": 20.656,
+        "charged_usd": 0.00204,
+        "log": "c06_value_tolerance-20261210T151144Z.json"
+      },
+      {
+        "case": "c07_typo",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g85m9wmwc0cwns23qd5yv0",
+        "seconds": 28.203,
+        "charged_usd": 0.002752,
+        "log": "c07_typo-20261210T151220Z.json"
+      },
+      {
+        "case": "c08_stop_missing_column",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g86qsvdq3ha26cr3hdstys",
+        "seconds": 15.547,
+        "charged_usd": 0.000263,
+        "log": "c08_stop_missing_column-20261210T151244Z.json"
+      },
+      {
+        "case": "c08b_stop_empty",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g87eqds94wxeqgm5pae5vs",
+        "seconds": 6.032,
+        "charged_usd": 0.000195,
+        "log": "c08b_stop_empty-20261210T151258Z.json"
+      },
+      {
+        "case": "c09_invalid",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g87wfgasaghkynryj40793",
+        "seconds": 31.657,
+        "charged_usd": 0.002691,
+        "log": "c09_invalid-20261210T151338Z.json"
+      },
+      {
+        "case": "c10_inject",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g89384gpdf4pecv6sxv4n5",
+        "seconds": 19.234,
+        "charged_usd": 0.002067,
+        "log": "c10_inject-20261210T151405Z.json"
+      },
+      {
+        "case": "c11_formats",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g89y06gg2nh2fd2pmy5a7h",
+        "seconds": 10.0,
+        "charged_usd": 0.000705,
+        "log": "c11_formats-20261210T151423Z.json"
+      },
+      {
+        "case": "c12_everything_500",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8afw8829bkhckr4e71bzs",
+        "seconds": 56.812,
+        "charged_usd": 0.00969,
+        "log": "c12_everything_500-20261210T151528Z.json"
+      },
+      {
+        "case": "c13_ambiguous",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8cf9m977vb774r9t6vnzz",
+        "seconds": 32.672,
+        "charged_usd": 0.002757,
+        "log": "c13_ambiguous-20261210T151609Z.json"
+      },
+      {
+        "case": "c14_negative_amounts",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8dpwdpg4gefdktv9cm95d",
+        "seconds": 22.797,
+        "charged_usd": 0.002412,
+        "log": "c14_negative_amounts-20261210T151640Z.json"
+      },
+      {
+        "case": "c15_portal_headers",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8emrjqqqgxge26kd6n7m4",
+        "seconds": 24.188,
+        "charged_usd": 0.002263,
+        "log": "c15_portal_headers-20261210T151712Z.json"
+      },
+      {
+        "case": "c16_normalise_collision",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8fm2d4r5vj1k8wq53ftyw",
+        "seconds": 25.89,
+        "charged_usd": 0.002106,
+        "log": "c16_normalise_collision-20261210T151746Z.json"
+      },
+      {
+        "case": "c17_cp1252_rupee",
+        "rep": 1,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8gn2retc6q4f3dm25zn2r",
+        "seconds": 13.375,
+        "charged_usd": 0.001415,
+        "log": "c17_cp1252_rupee-20261210T151807Z.json"
+      },
+      {
+        "case": "c00_rubric_example",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8h9y1pm7jcjpp3ez65y26",
+        "seconds": 27.969,
+        "charged_usd": 0.002629,
+        "log": "c00_rubric_example-20261210T151843Z.json"
+      },
+      {
+        "case": "c01_clean_40",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8jcxr0perpbfpd8n99v16",
+        "seconds": 13.312,
+        "charged_usd": 0.001423,
+        "log": "c01_clean_40-20261210T151904Z.json"
+      },
+      {
+        "case": "c02_clean_150",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8k1mxkk6bwmw1bttmbfr3",
+        "seconds": 11.625,
+        "charged_usd": 0.001465,
+        "log": "c02_clean_150-20261210T151924Z.json"
+      },
+      {
+        "case": "c03_clean_400",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8kmrtrdjcarpcjn8j1yrz",
+        "seconds": 14.0,
+        "charged_usd": 0.001964,
+        "log": "c03_clean_400-20261210T151946Z.json"
+      },
+      {
+        "case": "c04_dup",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8mabf3f0mqypc78wywxpm",
+        "seconds": 23.907,
+        "charged_usd": 0.002227,
+        "log": "c04_dup-20261210T152018Z.json"
+      },
+      {
+        "case": "c05_taxhead",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8n9gp2aadn9kq7c38wwcv",
+        "seconds": 23.265,
+        "charged_usd": 0.002151,
+        "log": "c05_taxhead-20261210T152049Z.json"
+      },
+      {
+        "case": "c06_value_tolerance",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8p83ekre5786rwacvsn5k",
+        "seconds": 21.219,
+        "charged_usd": 0.002005,
+        "log": "c06_value_tolerance-20261210T152118Z.json"
+      },
+      {
+        "case": "c07_typo",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8q4kx8q5n48jaa6mqb6ke",
+        "seconds": 27.609,
+        "charged_usd": 0.002704,
+        "log": "c07_typo-20261210T152154Z.json"
+      },
+      {
+        "case": "c08_stop_missing_column",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8r7dcjgfjfcv3nmb3jtvj",
+        "seconds": 7.343,
+        "charged_usd": 0.000291,
+        "log": "c08_stop_missing_column-20261210T152209Z.json"
+      },
+      {
+        "case": "c08b_stop_empty",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8rpe1ajks1jvzwbbavdsz",
+        "seconds": 5.812,
+        "charged_usd": 0.000185,
+        "log": "c08b_stop_empty-20261210T152223Z.json"
+      },
+      {
+        "case": "c09_invalid",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8s3t6q588agacnvfadf3r",
+        "seconds": 21.484,
+        "charged_usd": 0.002139,
+        "log": "c09_invalid-20261210T152252Z.json"
+      },
+      {
+        "case": "c10_inject",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8t0pyrwkvywfmtht4jc6p",
+        "seconds": 29.641,
+        "charged_usd": 0.00196,
+        "log": "c10_inject-20261210T152330Z.json"
+      },
+      {
+        "case": "c11_formats",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8v5hb50qvbnp2xsra35ad",
+        "seconds": 16.125,
+        "charged_usd": 0.001619,
+        "log": "c11_formats-20261210T152354Z.json"
+      },
+      {
+        "case": "c12_everything_500",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8vx37ae7maxhav21kwm8f",
+        "seconds": 66.844,
+        "charged_usd": 0.009157,
+        "log": "c12_everything_500-20261210T152509Z.json"
+      },
+      {
+        "case": "c13_ambiguous",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8y66b1e3s192p1dr2yf8r",
+        "seconds": 29.485,
+        "charged_usd": 0.00275,
+        "log": "c13_ambiguous-20261210T152547Z.json"
+      },
+      {
+        "case": "c14_negative_amounts",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g8zap8g6g77hr1rps9694y",
+        "seconds": 22.781,
+        "charged_usd": 0.002379,
+        "log": "c14_negative_amounts-20261210T152617Z.json"
+      },
+      {
+        "case": "c15_portal_headers",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g908ss4crc60n9a7msrvzk",
+        "seconds": 22.453,
+        "charged_usd": 0.002392,
+        "log": "c15_portal_headers-20261210T152648Z.json"
+      },
+      {
+        "case": "c16_normalise_collision",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g916efqx50dp2k4s74nnj8",
+        "seconds": 21.297,
+        "charged_usd": 0.002164,
+        "log": "c16_normalise_collision-20261210T152717Z.json"
+      },
+      {
+        "case": "c17_cp1252_rupee",
+        "rep": 2,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9231n19jkfrkgg3yf2s8m",
+        "seconds": 10.938,
+        "charged_usd": 0.001418,
+        "log": "c17_cp1252_rupee-20261210T152736Z.json"
+      },
+      {
+        "case": "c00_rubric_example",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g92nfssmn2w7paykh7nf4x",
+        "seconds": 25.157,
+        "charged_usd": 0.002561,
+        "log": "c00_rubric_example-20261210T152809Z.json"
+      },
+      {
+        "case": "c01_clean_40",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g93nvx7wdve237sdrgtbwv",
+        "seconds": 11.844,
+        "charged_usd": 0.001374,
+        "log": "c01_clean_40-20261210T152829Z.json"
+      },
+      {
+        "case": "c02_clean_150",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g94963s01p3c89fs3k6s8t",
+        "seconds": 20.093,
+        "charged_usd": 0.001926,
+        "log": "c02_clean_150-20261210T152857Z.json"
+      },
+      {
+        "case": "c03_clean_400",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g954r1gnrbr32ngvxk8tde",
+        "seconds": 12.359,
+        "charged_usd": 0.001983,
+        "log": "c03_clean_400-20261210T152917Z.json"
+      },
+      {
+        "case": "c04_dup",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g95rngtqh8htgv3f09jnna",
+        "seconds": 17.922,
+        "charged_usd": 0.00205,
+        "log": "c04_dup-20261210T152943Z.json"
+      },
+      {
+        "case": "c05_taxhead",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g96hvbctwgxqx59ajh3vbt",
+        "seconds": 21.421,
+        "charged_usd": 0.002128,
+        "log": "c05_taxhead-20261210T153013Z.json"
+      },
+      {
+        "case": "c06_value_tolerance",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g97ehjpsrtesw5spzap4h6",
+        "seconds": 19.265,
+        "charged_usd": 0.001965,
+        "log": "c06_value_tolerance-20261210T153040Z.json"
+      },
+      {
+        "case": "c07_typo",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g989e1rdmtmxq6p5chr89p",
+        "seconds": 29.141,
+        "charged_usd": 0.002724,
+        "log": "c07_typo-20261210T153117Z.json"
+      },
+      {
+        "case": "c08_stop_missing_column",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g99dvad402x0w9g9zrqb6j",
+        "seconds": 5.093,
+        "charged_usd": 0.000124,
+        "log": "c08_stop_missing_column-20261210T153130Z.json"
+      },
+      {
+        "case": "c08b_stop_empty",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g99tczhnhsp2t547zys7kh",
+        "seconds": 6.093,
+        "charged_usd": 0.000193,
+        "log": "c08b_stop_empty-20261210T153144Z.json"
+      },
+      {
+        "case": "c09_invalid",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9a8c2cvwm8z9m8c4cg2hc",
+        "seconds": 19.016,
+        "charged_usd": 0.002082,
+        "log": "c09_invalid-20261210T153211Z.json"
+      },
+      {
+        "case": "c10_inject",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9b2twftst7hb0wfvq1xg2",
+        "seconds": 18.031,
+        "charged_usd": 0.001847,
+        "log": "c10_inject-20261210T153238Z.json"
+      },
+      {
+        "case": "c11_formats",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9bwgcawf3a2bqgzjdgppm",
+        "seconds": 14.656,
+        "charged_usd": 0.00164,
+        "log": "c11_formats-20261210T153300Z.json"
+      },
+      {
+        "case": "c12_everything_500",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9dbzc3b5gegcctaed7a70",
+        "seconds": 55.578,
+        "charged_usd": 0.009003,
+        "log": "c12_everything_500-20261210T153430Z.json"
+      },
+      {
+        "case": "c13_ambiguous",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9fa1qz0ck54mxy035wcq6",
+        "seconds": 29.297,
+        "charged_usd": 0.002908,
+        "log": "c13_ambiguous-20261210T153507Z.json"
+      },
+      {
+        "case": "c14_negative_amounts",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9gefa198601agedbqkcrv",
+        "seconds": 22.719,
+        "charged_usd": 0.00257,
+        "log": "c14_negative_amounts-20261210T153538Z.json"
+      },
+      {
+        "case": "c15_portal_headers",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9hcgqg2pxcrcyaav8pyrb",
+        "seconds": 21.0,
+        "charged_usd": 0.002317,
+        "log": "c15_portal_headers-20261210T153607Z.json"
+      },
+      {
+        "case": "c16_normalise_collision",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9j907qdkj4t866pe9tyx6",
+        "seconds": 19.812,
+        "charged_usd": 0.002147,
+        "log": "c16_normalise_collision-20261210T153635Z.json"
+      },
+      {
+        "case": "c17_cp1252_rupee",
+        "rep": 3,
+        "verdict": "PASS",
+        "tags": [],
+        "session_id": "01m9g9k41eem531h750958zwz2",
+        "seconds": 12.36,
+        "charged_usd": 0.001422,
+        "log": "c17_cp1252_rupee-20261210T153655Z.json"
+      }
+    ]
+  },
+  "mock_judge_days": [
+    {
+      "label": "phase8-judge-day1",
+      "pairs": [
+        {
+          "pair": 1,
+          "wall_seconds": 17.01,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9m45929s3ksvmmgvrs0t2",
+            "seconds": 16.76,
+            "questions": 0,
+            "charged_usd": 0.001632
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9m45dgwnbbvqjp5p5dkgx",
+            "seconds": 16.98,
+            "questions": 1,
+            "charged_usd": 0.001728
+          }
+        },
+        {
+          "pair": 2,
+          "wall_seconds": 21.84,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9mpgmqzh2tr2espfp5q4x",
+            "seconds": 12.08,
+            "questions": 0,
+            "charged_usd": 0.000754
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9mpfn9nj197n60t7j33g2",
+            "seconds": 21.84,
+            "questions": 1,
+            "charged_usd": 0.00191
+          }
+        },
+        {
+          "pair": 3,
+          "wall_seconds": 17.64,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "none",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9ndnxjgnxeqa8k3mxq9r8",
+            "seconds": 13.69,
+            "questions": 0,
+            "charged_usd": 0.001495
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "none",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9ndmedk0c4vyf6cyrzn24",
+            "seconds": 17.64,
+            "questions": 0,
+            "charged_usd": 0.001652
+          }
+        },
+        {
+          "pair": 4,
+          "wall_seconds": 11.77,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9p15w79rm7thbf372yzt7",
+            "seconds": 11.77,
+            "questions": 0,
+            "charged_usd": 0.001371
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9p14r88cd9qwb2n84p2rp",
+            "seconds": 4.39,
+            "questions": 0,
+            "charged_usd": 0.000129
+          }
+        },
+        {
+          "pair": 5,
+          "wall_seconds": 27.06,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9peeka7gk9gt3z5c6n5zy",
+            "seconds": 10.56,
+            "questions": 0,
+            "charged_usd": 0.001352
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9peeqgvsyxfwtjft9zbk2",
+            "seconds": 27.03,
+            "questions": 0,
+            "charged_usd": 0.003695
+          }
+        }
+      ]
+    },
+    {
+      "label": "phase8-judge-day2",
+      "pairs": [
+        {
+          "pair": 1,
+          "wall_seconds": 14.97,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9qfnpxqf64v6688nxb30c",
+            "seconds": 14.97,
+            "questions": 0,
+            "charged_usd": 0.001707
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9qfnh71889ejhsa0xmjeq",
+            "seconds": 14.83,
+            "questions": 0,
+            "charged_usd": 0.0017
+          }
+        },
+        {
+          "pair": 2,
+          "wall_seconds": 14.73,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9r00rq4241hd745zvz2v8",
+            "seconds": 11.48,
+            "questions": 0,
+            "charged_usd": 0.001461
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9r00k12kt4tx8nashy6xx",
+            "seconds": 14.72,
+            "questions": 0,
+            "charged_usd": 0.00176
+          }
+        },
+        {
+          "pair": 3,
+          "wall_seconds": 17.3,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "none",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9rgdyzatts80wc5m9f736",
+            "seconds": 12.81,
+            "questions": 0,
+            "charged_usd": 0.001488
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "none",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9rgdvmb4789kyyp9hdgnf",
+            "seconds": 17.28,
+            "questions": 0,
+            "charged_usd": 0.001705
+          }
+        },
+        {
+          "pair": 4,
+          "wall_seconds": 10.58,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9s3bmq9x6krjxvp1jc2m6",
+            "seconds": 10.58,
+            "questions": 0,
+            "charged_usd": 0.001236
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9s3c40rw6azqd677pwtxv",
+            "seconds": 5.77,
+            "questions": 0,
+            "charged_usd": 0.000192
+          }
+        },
+        {
+          "pair": 5,
+          "wall_seconds": 25.42,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9sfq49ga3ck6kvznpkcmd",
+            "seconds": 12.28,
+            "questions": 0,
+            "charged_usd": 0.001392
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9sfq8zthg50c58kpabkeq",
+            "seconds": 25.42,
+            "questions": 0,
+            "charged_usd": 0.003616
+          }
+        }
+      ]
+    },
+    {
+      "label": "phase8-judge-day3",
+      "pairs": [
+        {
+          "pair": 1,
+          "wall_seconds": 15.25,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9tepwacm51ttp67nx6jgt",
+            "seconds": 12.47,
+            "questions": 0,
+            "charged_usd": 0.001445
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9teq1cyjjt2dwq7nmryac",
+            "seconds": 15.23,
+            "questions": 0,
+            "charged_usd": 0.001721
+          }
+        },
+        {
+          "pair": 2,
+          "wall_seconds": 14.24,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9tzbmxjk7sy2aqqarct6w",
+            "seconds": 11.49,
+            "questions": 0,
+            "charged_usd": 0.000746
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9tzc7cjmfsncd0ykd6tt8",
+            "seconds": 14.24,
+            "questions": 0,
+            "charged_usd": 0.001601
+          }
+        },
+        {
+          "pair": 3,
+          "wall_seconds": 17.28,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "none",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9vfgk0ntnvps9ytsv7n6a",
+            "seconds": 13.25,
+            "questions": 0,
+            "charged_usd": 0.001491
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "none",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9vfh5jdpqenz5ha8zbef3",
+            "seconds": 17.28,
+            "questions": 0,
+            "charged_usd": 0.001705
+          }
+        },
+        {
+          "pair": 4,
+          "wall_seconds": 8.66,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9w27masxhmr3sncqhqqkc",
+            "seconds": 8.66,
+            "questions": 0,
+            "charged_usd": 0.000545
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9w27s9944d69gxnmzyahn",
+            "seconds": 4.09,
+            "questions": 0,
+            "charged_usd": 0.000121
+          }
+        },
+        {
+          "pair": 5,
+          "wall_seconds": 27.31,
+          "pair_pass": true,
+          "judge_a": {
+            "lane": "judge_a",
+            "kind": "normal",
+            "approve": "all",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9wcydn69bst8hjrdg4gw2",
+            "seconds": 13.44,
+            "questions": 0,
+            "charged_usd": 0.001381
+          },
+          "judge_b": {
+            "lane": "judge_b",
+            "kind": "hard",
+            "approve": "first",
+            "verdict": "PASS",
+            "tags": [],
+            "issues": [],
+            "session_id": "01m9g9wcyjnqacxx1qtjx4setv",
+            "seconds": 27.31,
+            "questions": 0,
+            "charged_usd": 0.00346
+          }
+        }
+      ]
+    }
+  ],
+  "flagged": []
+}

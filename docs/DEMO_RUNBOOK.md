@@ -83,6 +83,9 @@ slot, and keep TrueForge, the MCP server and the viewer running.
 
 **On any mid-turn error, network timeout, HTTP 429, browser disconnect, or accidental cancel, re-send the same
 instruction** (same session or a new one). Re-typing the instruction is a normal user action.
+The error seen in Phase 8 rehearsals was `[Model Error] Cannot connect to API: other side closed` (the gateway
+connection dropped mid-request; TrueForge retries only connect timeouts). If `http://localhost:8790/healthz`
+stops answering, restart TrueForge (§0) and re-send.
 
 1. **Idempotent load & saved confirmations:** `load_month` hashes both `(filenames, bytes)` into `dataset_id`.
    Confirmations already given stay in `dataset_confirmations` and are restored automatically.

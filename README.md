@@ -96,5 +96,6 @@ running TrueForge is not the pinned version, or if any execution, outbox row, le
   and `.json`)
 - **Run unseen held-out cases (seeds ≥ 90000):** `.\make.ps1 heldout -N 5`
 - **Verify audit hash chain:** `.\.venv\Scripts\python -m itc_guard.audit verify`
+- **Rebuild the brief and slides PDFs from the committed evidence:** `.\.venv\Scripts\pip install -r requirements-docs.txt`, then `.\make.ps1 pdfs`
 - **Make a custom case:**
   `.\.venv\Scripts\python scripts\gen_case.py --name my_case --rows 120 --seed 7 --faults dup,taxhead,typo`

@@ -1,0 +1,23 @@
+{
+  "read_at": "2026-12-10T15:42:33+00:00",
+  "issue": {
+    "number": 1642,
+    "state": "OPEN",
+    "url": "https://github.com/truefoundry/trueforge/issues/1642"
+  },
+  "docs_pr": {
+    "number": 1643,
+    "state": "MERGED",
+    "merged_at": "2026-12-10T12:00:02Z",
+    "url": "https://github.com/truefoundry/trueforge/pull/1643"
+  },
+  "feature_pr": null,
+  "maintainer_responses": [
+    {
+      "where": "#1643",
+      "login": "chiragjn",
+      "at": "2026-12-10T11:46:11Z"
+    }
+  ],
+  "sentence": "Reported TrueForge issue #1642; docs PR #1643 merged; opt-in turn_iteration_limit fix ready on fork, awaiting maintainer approval per CONTRIBUTING. A maintainer responded on #1643 (2026-12-10)."
+}
