@@ -41,7 +41,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
 npm ci --ignore-scripts --prefix tools/trueforge
-OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' NODE_OPTIONS=--dns-result-order=ipv4first node tools/trueforge/node_modules/@truefoundry/trueforge/dist/cli.js
+OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' NODE_OPTIONS=--dns-result-order=ipv4first MODEL_HTTP_CONNECT_TIMEOUT_MS=15000 MODEL_HTTP_MAX_RETRIES=5 node tools/trueforge/node_modules/@truefoundry/trueforge/dist/cli.js
 .venv/bin/python -m itc_guard.server
 .venv/bin/python scripts/register_gateway.py
 .venv/bin/python scripts/setup_agent.py

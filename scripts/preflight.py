@@ -349,11 +349,14 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
     has_allowlist = "OUTBOUND_URL_ALLOWED_HOSTS" in start_ps1 and "127.0.0.1" in start_ps1
     code_lines = [ln for ln in start_ps1.splitlines() if not ln.lstrip().startswith("#")]
     uses_npx = any("npx" in ln for ln in code_lines)
-    launcher_ok = (has_env_ipv4 or has_script_ipv4) and has_allowlist and not uses_npx
+    # Model connect timeout/retries raised so a short gateway blip does not end the turn (Phase 8, c13).
+    has_retry = "MODEL_HTTP_CONNECT_TIMEOUT_MS" in start_ps1 and "MODEL_HTTP_MAX_RETRIES" in start_ps1
+    launcher_ok = (has_env_ipv4 or has_script_ipv4) and has_allowlist and has_retry and not uses_npx
     launcher_detail = (
         f"env_ipv4={'yes' if has_env_ipv4 else 'no'}, "
         f"script_ipv4={'yes' if has_script_ipv4 else 'no'}, "
         f"allowlist={'yes' if has_allowlist else 'no'}, "
+        f"model_retry={'yes' if has_retry else 'no'}, "
         f"npx={'yes' if uses_npx else 'no'}"
     )
     _add(

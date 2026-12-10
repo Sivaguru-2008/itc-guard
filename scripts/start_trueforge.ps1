@@ -17,7 +17,14 @@ $Version = (Get-Content (Join-Path $Pin 'node_modules\@truefoundry\trueforge\pac
 $env:OUTBOUND_URL_ALLOWED_HOSTS = '["localhost","127.0.0.1"]'
 # Prefer IPv4 DNS first on Windows so Node fetch does not hit 5s IPv6 connect timeouts.
 $env:NODE_OPTIONS = '--dns-result-order=ipv4first'
-Write-Host "TrueForge v$Version (pinned) | NODE_OPTIONS=$env:NODE_OPTIONS | OUTBOUND_URL_ALLOWED_HOSTS=$env:OUTBOUND_URL_ALLOWED_HOSTS"
+# Ride out short network blips on the model gateway. Defaults are a 5 s connect timeout and 2 retries
+# (trueforge-core dist/core/util/outboundFetch.js DEFAULT_MODEL_HTTP_*; env keys read in dist/main.js
+# config, MODEL_HTTP_CONNECT_TIMEOUT_MS / MODEL_HTTP_MAX_RETRIES). Only connect timeouts are retried for
+# model calls (ssrfGuard.js transportRetryReason), so a request is never replayed after the gateway got it.
+# Phase 8: session 01m9fmp6vwypay9vv20rsdsb75 (c13) ended its turn on a 3 x 5 s connect timeout.
+$env:MODEL_HTTP_CONNECT_TIMEOUT_MS = '15000'
+$env:MODEL_HTTP_MAX_RETRIES = '5'
+Write-Host "TrueForge v$Version (pinned) | NODE_OPTIONS=$env:NODE_OPTIONS | OUTBOUND_URL_ALLOWED_HOSTS=$env:OUTBOUND_URL_ALLOWED_HOSTS | model connect ${env:MODEL_HTTP_CONNECT_TIMEOUT_MS}ms x$($env:MODEL_HTTP_MAX_RETRIES) retries"
 Write-Host "TrueForge UI/API: http://localhost:8790"
 & node $Cli @args
 exit $LASTEXITCODE

@@ -14,7 +14,9 @@ TrueForge is pinned to **v0.189.0** in [`tools/trueforge/`](../tools/trueforge/)
 ```
 
 `start_trueforge.ps1` runs `node tools\trueforge\node_modules\@truefoundry\trueforge\dist\cli.js` with
-`NODE_OPTIONS=--dns-result-order=ipv4first` and `OUTBOUND_URL_ALLOWED_HOSTS=["localhost","127.0.0.1"]`. If the
+`NODE_OPTIONS=--dns-result-order=ipv4first`, `OUTBOUND_URL_ALLOWED_HOSTS=["localhost","127.0.0.1"]`, and
+`MODEL_HTTP_CONNECT_TIMEOUT_MS=15000` / `MODEL_HTTP_MAX_RETRIES=5` (TrueForge's defaults, 5 s and 2 retries, ended
+one Phase 8 rehearsal turn on a short network blip; only connect timeouts are retried, so nothing is replayed). If the
 install is missing it runs `npm ci --ignore-scripts --prefix tools\trueforge` first (no native build: better-sqlite3 ships prebuilt binaries). There is no `npx` cache involved, so the old
 `npm ECOMPROMISED` cache-lock failure cannot happen. The viewer is started by `demo-reset` (below).
 
@@ -40,7 +42,7 @@ read-only viewer ("ITC Guard — back office", `http://localhost:8501`).
 6. MCP server `itc-guard` reachable at `http://127.0.0.1:8765/mcp` and registered in TrueForge.
 7. Agent spec matches [`scripts/setup_agent.py`](../scripts/setup_agent.py) (model, approvals, instructions hash,
    iteration limit 30).
-8. Launcher uses `node` + `--dns-result-order=ipv4first` + allow-list, and no `npx`.
+8. Launcher uses `node` + `--dns-result-order=ipv4first` + allow-list + model connect retries, and no `npx`.
 9. Demo DB clean: 0 datasets, 0 executions, 0 outbox rows, 0 ledger rows.
 10. `inputs/judge_a` and `inputs/judge_b` exist and are empty; no loose input files.
 11. Viewer answers on `http://localhost:8501`.
@@ -53,8 +55,8 @@ Offline variant (no LLM call, reports `SKIP`, never `PASS`, for anything it cann
 
 ## 2. Live run rules (organiser PDF, "How the live run works")
 
-During the run we may only do what a normal user would: **load the input, type the instruction, and approve or
-reject steps.** No code, prompt or settings change after code freeze.
+During the run we may only do what a normal user would: **load the input, type the instruction, and approve or reject
+steps.** No code, prompt or settings change after code freeze.
 
 1. Copy the judges' normal input into `inputs/judge_a/` and the hard input into `inputs/judge_b/` (any file names,
    CSV or XLSX).
