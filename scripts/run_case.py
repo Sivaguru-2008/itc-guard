@@ -97,6 +97,30 @@ def _match_question_item_id(question: str, answers_map: dict[str, str]) -> str |
     return None
 
 
+def services_up(base_url: str, mcp_url: str) -> str | None:
+    """Return None when TrueForge /healthz answers and the MCP port accepts a connection, else why not.
+
+    Phase 8: live batteries stop on a dead service instead of booking failed runs. /healthz is the
+    TrueForge health route (dist/main.js, app.get("/healthz")).
+    """
+    import urllib.parse
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(base_url.rstrip("/") + "/healthz", timeout=5) as resp:
+            if resp.status != 200:
+                return f"TrueForge /healthz returned {resp.status}"
+    except OSError as exc:
+        return f"TrueForge not answering at {base_url} ({type(exc).__name__})"
+    parts = urllib.parse.urlsplit(mcp_url)
+    try:
+        with socket.create_connection((parts.hostname or "127.0.0.1", parts.port or 80), timeout=3):
+            pass
+    except OSError as exc:
+        return f"MCP server not reachable at {mcp_url} ({type(exc).__name__})"
+    return None
+
+
 def load_dotenv(path: Path) -> None:
     if not path.exists():
         return

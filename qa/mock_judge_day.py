@@ -27,7 +27,7 @@ from qa import stochastic  # noqa: E402
 from qa.judge_oracle import ZERO, judge  # noqa: E402
 from qa.stage_pair import stage  # noqa: E402
 from scripts import pricing  # noqa: E402
-from scripts.run_case import INPUTS_DIR, OUTPUTS_DIR, _run_live_trueforge, load_dotenv  # noqa: E402
+from scripts.run_case import INPUTS_DIR, OUTPUTS_DIR, _run_live_trueforge, load_dotenv, services_up  # noqa: E402
 from scripts.setup_agent import setup_agent  # noqa: E402
 
 PAIRS_POLICY: dict[int, dict[str, dict[str, Any]]] = {
@@ -253,6 +253,10 @@ def main() -> int:
         rem = min(args.budget_usd - spent, pricing.phase_cap_usd() - pricing.ledger_total())
         if rem < 0.04:
             print(f"[budget] stopping before pair {pair_num}: remaining ${rem:.4f}")
+            break
+        down = services_up(base_url, mcp_url)
+        if down:
+            print(f"[infra] INFRA STOP before pair {pair_num}: {down}", flush=True)
             break
 
         pol = PAIRS_POLICY[pair_num]

@@ -30,7 +30,7 @@ if str(REPO) not in sys.path:
 
 from qa import stochastic  # noqa: E402
 from scripts import pricing  # noqa: E402
-from scripts.run_case import INPUTS_DIR, OUTPUTS_DIR, _start_ephemeral_mcp, load_dotenv  # noqa: E402
+from scripts.run_case import INPUTS_DIR, OUTPUTS_DIR, _start_ephemeral_mcp, load_dotenv, services_up  # noqa: E402
 from scripts.setup_agent import setup_agent  # noqa: E402
 
 FREE_TIER_TPD = 200_000
@@ -172,6 +172,12 @@ def main(argv: list[str] | None = None) -> int:
                         any_fail = True
                         break
                     max_run_usd = round(left, 6)
+                    down = services_up(base_url, mcp_url_cfg)
+                    if down:
+                        budget_stop = f"INFRA STOP before {case_dir.name} (rep {rep}): {down}"
+                        print(f"[infra] {budget_stop}", flush=True)
+                        any_fail = True
+                        break
                 cmd = [
                     sys.executable,
                     str(REPO / "scripts" / "run_case.py"),
