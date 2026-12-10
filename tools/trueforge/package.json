@@ -1,7 +1,7 @@
 {
   "name": "itc-guard-trueforge-pin",
   "private": true,
-  "description": "Pins the exact TrueForge release ITC Guard was validated on. Install with: npm ci --prefix tools/trueforge",
+  "description": "Pins the exact TrueForge release ITC Guard was validated on. Install with: npm ci --ignore-scripts --prefix tools/trueforge",
   "license": "UNLICENSED",
   "dependencies": {
     "@truefoundry/trueforge": "0.189.0"

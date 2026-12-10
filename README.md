@@ -25,7 +25,7 @@ cd itc-guard
 py -3 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-npm ci --prefix tools/trueforge
+npm ci --ignore-scripts --prefix tools/trueforge
 .\scripts\start_trueforge.ps1
 .\make.ps1 serve
 .\.venv\Scripts\python scripts/register_gateway.py
@@ -40,7 +40,7 @@ cd itc-guard
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
-npm ci --prefix tools/trueforge
+npm ci --ignore-scripts --prefix tools/trueforge
 OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' NODE_OPTIONS=--dns-result-order=ipv4first node tools/trueforge/node_modules/@truefoundry/trueforge/dist/cli.js
 .venv/bin/python -m itc_guard.server
 .venv/bin/python scripts/register_gateway.py

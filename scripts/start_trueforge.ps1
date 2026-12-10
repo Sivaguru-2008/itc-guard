@@ -10,7 +10,7 @@ $Pin = Join-Path $Root 'tools\trueforge'
 $Cli = Join-Path $Pin 'node_modules\@truefoundry\trueforge\dist\cli.js'
 if (-not (Test-Path $Cli)) {
     Write-Host "Installing pinned TrueForge into tools\trueforge (npm ci) ..."
-    & npm ci --prefix $Pin --no-audit --no-fund
+    & npm ci --ignore-scripts --prefix $Pin --no-audit --no-fund
     if ($LASTEXITCODE -ne 0) { throw "npm ci failed in tools\trueforge" }
 }
 $Version = (Get-Content (Join-Path $Pin 'node_modules\@truefoundry\trueforge\package.json') -Raw | ConvertFrom-Json).version

@@ -15,7 +15,7 @@ TrueForge is pinned to **v0.189.0** in [`tools/trueforge/`](../tools/trueforge/)
 
 `start_trueforge.ps1` runs `node tools\trueforge\node_modules\@truefoundry\trueforge\dist\cli.js` with
 `NODE_OPTIONS=--dns-result-order=ipv4first` and `OUTBOUND_URL_ALLOWED_HOSTS=["localhost","127.0.0.1"]`. If the
-install is missing it runs `npm ci --prefix tools\trueforge` first. There is no `npx` cache involved, so the old
+install is missing it runs `npm ci --ignore-scripts --prefix tools\trueforge` first (no native build: better-sqlite3 ships prebuilt binaries). There is no `npx` cache involved, so the old
 `npm ECOMPROMISED` cache-lock failure cannot happen. The viewer is started by `demo-reset` (below).
 
 ## 1. Pre-demo reset and checklist
