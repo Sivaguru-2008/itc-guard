@@ -1,15 +1,16 @@
 # TrueForge upstream contribution — status (Phase 7 follow-up, 2026-12-10)
 
-Posted on `truefoundry/trueforge` from the fork `Sivaguru-2008/trueforge`. Nothing else was posted.
+Posted on `truefoundry/trueforge` from the fork `Sivaguru-2008/trueforge`.
 
 | Item | Status | Link |
 |------|--------|------|
 | Issue | Open, no labels yet | https://github.com/truefoundry/trueforge/issues/1642 |
 | Issue comment (links) | Posted | https://github.com/truefoundry/trueforge/issues/1642#issuecomment-7580340120 |
-| PR 1 — docs | Open, review required | https://github.com/truefoundry/trueforge/pull/1643 |
+| PR 1 — docs | **Merged** (`cdcf5b2`) | https://github.com/truefoundry/trueforge/pull/1643 |
+| Issue comment (ask PR 2) | Posted (after #1643 merged) | https://github.com/truefoundry/trueforge/issues/1642#issuecomment-7591687556 |
 | PR 2 — feature | **Not opened** (held for maintainer approval) | Fork branch: https://github.com/truefoundry/trueforge/compare/main...Sivaguru-2008:trueforge:fix/iteration-limit-per-turn |
 
-**Why PR 2 is held.** Upstream `CONTRIBUTING.md` says: "Please only submit pull requests for an issue when you have received approval from a maintainer." Docs clarifications are "always welcome", and non-trivial changes should start with an issue. The lead decided: post the issue and the docs PR now, keep the feature branch on the fork, and open PR 2 (body below) once a maintainer agrees on #1642.
+**Why PR 2 is held.** Upstream `CONTRIBUTING.md` says: "Please only submit pull requests for an issue when you have received approval from a maintainer." Docs clarifications are "always welcome", and non-trivial changes should start with an issue. The lead decided: post the issue and the docs PR first, and once #1643 merged, ask on #1642 whether maintainers want PR 2 opened before creating it.
 
 ## Duplicate check
 
@@ -42,9 +43,9 @@ PR 2: no PR, so no CI.
 
 ---
 
-## PR 1 — Docs: `iteration_limit` default and per-phase semantics (opened as #1643)
+## PR 1 — Docs: `iteration_limit` default and per-phase semantics (merged as #1643)
 
-- **Branch:** `Sivaguru-2008:docs/iteration-limit-semantics`, commit `c98d2fc`, rebased onto upstream `c6d548d` (`[AGE-3127] Mention in push_artifact description not to run in parallel with file creation (#1639)`).
+- **Branch:** `Sivaguru-2008:docs/iteration-limit-semantics`, commit `c98d2fc` (merged into upstream `main` as `cdcf5b2` at `2026-12-10T12:00:02Z`).
 - **Title:** `docs: clarify per-phase iteration_limit semantics and default 512`
 - **Diff:** `docs/create-agent/overview.mdx | 4 ++--` (accordion: default 512, counted per resumed phase; `config` table row: "per resumed phase").
 - **Body:** as posted on #1643: summary, overlap note for #1029, `Refs #1642`, changes, testing, checklist.
@@ -54,19 +55,19 @@ PR 2: no PR, so no CI.
 
 ## PR 2 — Feature: opt-in `turn_iteration_limit` (ready on the fork, not opened)
 
-- **Branch:** `Sivaguru-2008:fix/iteration-limit-per-turn`, head `13c21a6`, rebased onto upstream `c6d548d`. Commits:
-  - `7219545` feat(core): add opt-in turn-wide iteration limit (the Phase 4E commit, rebased with no conflicts)
-  - `13c21a6` fix(core): label turn-limit stops and track turn_iterations only when set
+- **Branch:** `Sivaguru-2008:fix/iteration-limit-per-turn`, head `ccad60a`, rebased onto upstream `0b0a4d3` (includes merged `#1643` `cdcf5b2`). Commits:
+  - `9e9fbc6` feat(core): add opt-in turn-wide iteration limit (rebased onto `0b0a4d3`; resolved `docs/create-agent/overview.mdx` keeping the merged `#1643` per-phase wording and adding only the `turn_iteration_limit` lines)
+  - `ccad60a` fix(core): label turn-limit stops and track turn_iterations only when set
 - **Title:** `feat(core): add opt-in turn-wide iteration limit`
-- **Diff:** 16 files changed, 336 insertions(+), 5 deletions(-) (Phase 4E plus `operationMetrics.ts`).
+- **Diff (`origin/main..HEAD`):** `16 files changed, 336 insertions(+), 5 deletions(-)` (`docs/create-agent/overview.mdx` keeps `#1643`'s per-phase text and adds 3 lines for `turn_iteration_limit`).
 
-### Polish since Phase 4E (`13c21a6`)
+### Polish since Phase 4E (`ccad60a`, originally `13c21a6`)
 
 1. A turn-limit stop is recorded as its own harness-limit label: `'turn_iteration_limit'` was added to `HarnessLimit` (`packages/trueforge-core/src/core/observability/operationMetrics.ts`), and `AgentThread` records it instead of `'iteration_limit'`.
 2. The counter and `metrics.turn_iterations` are incremented **only when `turn_iteration_limit` is set** (`AgentThread.ts`, an `if (this.turnIterationCounter !== null)` block). Turns without the limit persist exactly what they did before. The default-behaviour test now asserts `turn_iterations` is undefined when the limit is unset.
 3. The docs line for `turn_iteration_limit` now says sub-agent iterations count toward the same cap, and that it's set through the API only. The table row says "including resumed phases and sub-agents". This was verified in code: dynamic sub-agents resolve from the same spec and get the same `TurnIterationCounter` in `SessionHandle`.
 
-### Local checks on `13c21a6` (Windows, Node 24.13.0, pnpm 11.16.0 via corepack)
+### Local checks on `ccad60a` (Windows, Node 24.13.0, pnpm 11.16.0 via corepack)
 
 - `pnpm format:check`: passed
 - `pnpm typecheck`: passed (all 5 packages)
@@ -100,7 +101,7 @@ Refs #1642
 - Docs: `turn_iteration_limit` in the **Iteration limit** accordion (sub-agent iterations count toward the same cap; API only) and in the `config` table.
 - Changeset: `@truefoundry/trueforge-core` patch.
 
-This touches the same docs section as the docs PR for the issue. If that one merges first, I'll merge `main` into this branch and resolve it.
+Rebased onto `main` after docs PR #1643 merged, preserving #1643's per-phase `iteration_limit` wording and adding only `turn_iteration_limit`.
 
 The SDK and OpenAPI files were not regenerated (fork PRs change source only, per CONTRIBUTING); the new optional `RuntimeConfig` field will appear after maintainers regenerate. No UI field was added; the setting is API-only.
 
@@ -115,7 +116,7 @@ New and updated tests:
   - `persists turn_iterations across rebuildTurn and starts a new turn at zero`
 - `storeContractSuite.ts`: `turn_iterations` folds across pauses in the store snapshot.
 
-Local results (Windows, Node 24, on 13c21a6):
+Local results (Windows, Node 24, on `ccad60a` rebased onto `0b0a4d3`):
 
 - `pnpm format:check`: passed
 - `pnpm typecheck`: passed (all 5 packages)
