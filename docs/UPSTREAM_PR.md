@@ -7,7 +7,7 @@ Posted on `truefoundry/trueforge` from the fork `Sivaguru-2008/trueforge`.
 | Issue | Open, no labels yet | https://github.com/truefoundry/trueforge/issues/1642 |
 | Issue comment (links) | Posted | https://github.com/truefoundry/trueforge/issues/1642#issuecomment-7580340120 |
 | PR 1 — docs | **Merged** (`cdcf5b2`) | https://github.com/truefoundry/trueforge/pull/1643 |
-| Issue comment (ask PR 2) | Posted (after #1643 merged) | https://github.com/truefoundry/trueforge/issues/1642#issuecomment-7591687556 |
+| Issue comment (ask PR 2) | Posted (after #1643 merged) | https://github.com/truefoundry/trueforge/issues/1642#issuecomment-7591685051 |
 | PR 2 — feature | **Not opened** (held for maintainer approval) | Fork branch: https://github.com/truefoundry/trueforge/compare/main...Sivaguru-2008:trueforge:fix/iteration-limit-per-turn |
 
 **Why PR 2 is held.** Upstream `CONTRIBUTING.md` says: "Please only submit pull requests for an issue when you have received approval from a maintainer." Docs clarifications are "always welcome", and non-trivial changes should start with an issue. The lead decided: post the issue and the docs PR first, and once #1643 merged, ask on #1642 whether maintainers want PR 2 opened before creating it.
