@@ -1,107 +1,135 @@
-# TrueForge upstream PR prep — Phase 4E (split PRs)
+# TrueForge upstream contribution — status (Phase 7 follow-up, 2026-12-10)
 
-No PR was opened, and nothing was posted or pushed. Both branches live locally in `refs/trueforge`, rebased onto upstream base `7b47961` (`Add list_artifacts tool (#1568)`).
+Posted on `truefoundry/trueforge` from the fork `Sivaguru-2008/trueforge`. Nothing else was posted.
+
+| Item | Status | Link |
+|------|--------|------|
+| Issue | Open, no labels yet | https://github.com/truefoundry/trueforge/issues/1642 |
+| Issue comment (links) | Posted | https://github.com/truefoundry/trueforge/issues/1642#issuecomment-7580340120 |
+| PR 1 — docs | Open, review required | https://github.com/truefoundry/trueforge/pull/1643 |
+| PR 2 — feature | **Not opened** (held for maintainer approval) | Fork branch: https://github.com/truefoundry/trueforge/compare/main...Sivaguru-2008:trueforge:fix/iteration-limit-per-turn |
+
+**Why PR 2 is held.** Upstream `CONTRIBUTING.md` says: "Please only submit pull requests for an issue when you have received approval from a maintainer." Docs clarifications are "always welcome", and non-trivial changes should start with an issue. The lead decided: post the issue and the docs PR now, keep the feature branch on the fork, and open PR 2 (body below) once a maintainer agrees on #1642.
+
+## Duplicate check
+
+Upstream issues and PRs (open and closed) were searched for `iteration_limit`, `iteration limit`, `resetRunningPhaseMetrics`, `turn_iteration_limit`, `approval pause iterations` and `iterations reset resume`. Nobody had reported or fixed the reset on pause. Two related items are cited instead:
+
+- #1029 (open PR by another contributor): also changes the accordion's "default 100" to "default 512" and adds a wrap-up nudge. It doesn't cover the per-phase reset. PR 1 notes the overlap.
+- #375 (open issue): shared execution budgets across root and sub-agents. It's broader, and the issue links to it.
+
+## Upstream rules followed
+
+- No DCO, CLA or sign-off requirement (checked `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, the PR template and `.github`).
+- PR template sections were used. The docs PR says exactly which checks ran.
+- PR 2 has a `.changeset` entry (`@truefoundry/trueforge-core`: patch). The SDK and OpenAPI files were not regenerated (fork PRs change source only).
+- Issue labels: the bug template's `bug` / `needs-maintainer-attention` labels can't be applied by a non-maintainer through `gh`, so the issue was created without labels.
+- Branches were pushed only to the fork, with `--force-with-lease`. Nothing was pushed to upstream.
+
+## CI status (read at 2026-12-10 08:44 UTC)
+
+PR 1 (#1643, head `c98d2fc`):
+
+| Check | Result |
+|-------|--------|
+| GitHub Actions `CI` (run 48507309629) | `action_required`: fork PR workflows need a maintainer to approve the run. It hasn't started, and nothing on our side can start it. |
+| Veria AI - PR Review | success |
+| Mintlify Preview (fork) | neutral |
+| Qodex review | neutral |
+| Cursor Bugbot | in progress |
+
+PR 2: no PR, so no CI.
 
 ---
 
-## PR 1 — Docs: `iteration_limit` default and per-phase semantics
+## PR 1 — Docs: `iteration_limit` default and per-phase semantics (opened as #1643)
 
-- **Local branch:** `refs/trueforge` → `docs/iteration-limit-semantics` (commit `d0df073`, base `7b47961`)
-
-### PR title
-
-`docs: clarify per-phase iteration_limit semantics and default 512`
-
-### PR description
-
-`docs/create-agent/overview.mdx` previously stated in the **Iteration limit** accordion that `iteration_limit` defaults to `100` and limits a single turn, while the `config` table below already lists `512` (matching `DEFAULT_AGENT_CONFIG_ITERATION_LIMIT` in source) and the runtime resets `this.iterations` after approval or question pauses (`AgentThread.resetRunningPhaseMetrics()`).
-
-This docs-only PR updates `docs/create-agent/overview.mdx` so both sections agree on:
-
-1. The default value of `512`.
-2. `iteration_limit` counting per resumed phase, because approval and question pauses start a new phase.
-
-### Diff stat
-
-```text
- docs/create-agent/overview.mdx | 4 ++--
- 1 file changed, 2 insertions(+), 2 deletions(-)
-```
-
-### Checks
-
-- `pnpm format:check` — passed (`All matched files use Prettier code style!`; note `.prettierignore` excludes `*.mdx`, so LF line endings and MDX text on `docs/create-agent/overview.mdx` were verified directly).
+- **Branch:** `Sivaguru-2008:docs/iteration-limit-semantics`, commit `c98d2fc`, rebased onto upstream `c6d548d` (`[AGE-3127] Mention in push_artifact description not to run in parallel with file creation (#1639)`).
+- **Title:** `docs: clarify per-phase iteration_limit semantics and default 512`
+- **Diff:** `docs/create-agent/overview.mdx | 4 ++--` (accordion: default 512, counted per resumed phase; `config` table row: "per resumed phase").
+- **Body:** as posted on #1643: summary, overlap note for #1029, `Refs #1642`, changes, testing, checklist.
+- **Local check:** `pnpm format:check` passed. `.prettierignore` excludes `*.mdx`, so the diff was also reviewed by hand.
 
 ---
 
-## PR 2 — Feature: opt-in `turn_iteration_limit`
+## PR 2 — Feature: opt-in `turn_iteration_limit` (ready on the fork, not opened)
 
-- **Local branch:** `refs/trueforge` → `fix/iteration-limit-per-turn` (commit `fa54a84`, base `7b47961`)
+- **Branch:** `Sivaguru-2008:fix/iteration-limit-per-turn`, head `13c21a6`, rebased onto upstream `c6d548d`. Commits:
+  - `7219545` feat(core): add opt-in turn-wide iteration limit (the Phase 4E commit, rebased with no conflicts)
+  - `13c21a6` fix(core): label turn-limit stops and track turn_iterations only when set
+- **Title:** `feat(core): add opt-in turn-wide iteration limit`
+- **Diff:** 16 files changed, 336 insertions(+), 5 deletions(-) (Phase 4E plus `operationMetrics.ts`).
 
-### PR title
+### Polish since Phase 4E (`13c21a6`)
 
-`feat(core): add opt-in turn-wide iteration limit`
+1. A turn-limit stop is recorded as its own harness-limit label: `'turn_iteration_limit'` was added to `HarnessLimit` (`packages/trueforge-core/src/core/observability/operationMetrics.ts`), and `AgentThread` records it instead of `'iteration_limit'`.
+2. The counter and `metrics.turn_iterations` are incremented **only when `turn_iteration_limit` is set** (`AgentThread.ts`, an `if (this.turnIterationCounter !== null)` block). Turns without the limit persist exactly what they did before. The default-behaviour test now asserts `turn_iterations` is undefined when the limit is unset.
+3. The docs line for `turn_iteration_limit` now says sub-agent iterations count toward the same cap, and that it's set through the API only. The table row says "including resumed phases and sub-agents". This was verified in code: dynamic sub-agents resolve from the same spec and get the same `TurnIterationCounter` in `SessionHandle`.
 
-### Issue and finding
+### Local checks on `13c21a6` (Windows, Node 24.13.0, pnpm 11.16.0 via corepack)
 
-`iteration_limit` resets when an agent pauses for approval or a user question, because `TurnHandle` calls `orchestrator.resetRunningPhaseMetrics()` on pause (`AgentThread.resetRunningPhaseMetrics()` sets `this.iterations = 0`). With a model that repeatedly requests an approval-gated tool, `iteration_limit` therefore caps each resumed phase rather than the whole turn. In our Ollama 7B spike, the agent reached 157 approval pauses in one turn with `iteration_limit: 10`.
+- `pnpm format:check`: passed
+- `pnpm typecheck`: passed (all 5 packages)
+- `pnpm lint:ci --no-cache`: passed
+- `pnpm test:trueforge-core`: passed (73 suites; 951 passed, 4 skipped)
+- `pnpm test:store:sqlite`: passed (15 suites; 275 passed, 1 skipped)
+- `pnpm test:store:local` (Postgres): not run, because the Docker engine wasn't running. This suite runs in upstream CI.
 
-This PR preserves the existing per-phase `iteration_limit` default for backwards compatibility and adds an opt-in `config.turn_iteration_limit` (`1–1024`, unset by default) that enforces a cap across approval/question pauses and turn rebuilds.
+Local environment fixes (in `refs/trueforge` only, nothing committed): the husky pre-commit hook needs `pnpm` on PATH, so a corepack shim was used and the hook ran normally (lint-staged + Prettier). `pnpm install` initially failed with `EACCES` on 11 dangling WSL symlinks to Linux-only platform binaries (`@esbuild/linux-x64` and similar) in `node_modules/.pnpm`. Those links were deleted and dependencies were reinstalled.
 
-### PR description
+### PR 2 body (ready to post with `gh pr create --repo truefoundry/trueforge --base main --head Sivaguru-2008:fix/iteration-limit-per-turn`)
 
-- Adds `turn_iteration_limit` (`z.number().int().positive().max(1024).optional()`) to `RuntimeConfigSchema` in `packages/trueforge-core/src/agent-session/schemas/agentSpec.ts` and `turnIterationLimit` to `AgentDefinition` / `TurnResourceResolver`.
-- Adds `TurnIterationCounter` shared across the main thread and sub-agents for a turn, constructed in `SessionHandle.assembleTurn()` (`0` for new turns, `input.previous?.snapshot.metrics.turn_iterations ?? 0` when `input.resuming` is true).
-- Persists `turn_iterations` inside existing `AgentThreadMetrics` (`checkpoint.metrics.turn_iterations` in `TurnMetricsCheckpoint`) rather than adding new `TurnCheckpoint` / store columns or touching Postgres/SQLite turn queries and types:
-  - `AgentThread.stepLLMCall()` increments `this.metrics.turn_iterations` alongside `this.iterations`, and `resetRunningPhaseMetrics()` clears the per-phase delta.
-  - `addAgentThreadMetrics()` sums `turn_iterations`, so existing `foldTurnMetricsCheckpoint()` + `jsonbSetTurnMetrics()` in Postgres, SQLite, and `InMemorySessionStore` fold and persist the cumulative turn count atomically across pause, resume, and terminal transitions.
-  - `toTurnMetrics()` and `recordedTurnMetrics()` keep emitting only the 7 billable fields, leaving `TurnMetrics`, `TurnState`, and `openapi.json` unchanged.
-- Keeps `turnIterationCounter` optional on `AgentThreadConstructorInput` so existing callers and test fixtures require no boilerplate edits.
-- Documents `turn_iteration_limit` in `docs/create-agent/overview.mdx` without duplicating PR 1's `iteration_limit` edits. No generated SDK or OpenAPI files are modified.
+Title: `feat(core): add opt-in turn-wide iteration limit`
 
-### Diff stat
+````markdown
+## Summary
 
-- **Before (Phase 4D):** `40 files changed, 287 insertions(+), 11 deletions(-)`
-- **After (Phase 4E):** `15 files changed, 329 insertions(+), 5 deletions(-)`
+`iteration_limit` resets whenever a turn pauses for a tool approval or a user question (`TurnHandle` calls `orchestrator.resetRunningPhaseMetrics()` on pause, and `AgentThread.resetRunningPhaseMetrics()` sets `this.iterations = 0`). It therefore bounds each resumed phase, not the turn. A model that keeps requesting an approval-gated tool can run for as long as approvals keep coming.
 
-```text
- .changeset/quiet-tigers-turn.md                    |   5 +
- docs/create-agent/overview.mdx                     |   3 +
- .../src/agent-session/SessionHandle.ts             |  13 ++
- .../src/agent-session/TurnResourceResolver.ts      |   1 +
- .../src/agent-session/schemas/agentSpec.ts         |   7 +
- .../src/core/runtime/AgentDefinition.ts            |   1 +
- .../trueforge-core/src/core/runtime/AgentThread.ts |  17 ++
- .../src/core/runtime/AgentThread.types.ts          |   2 +
- .../src/core/runtime/TurnIterationCounter.ts       |  16 ++
- .../trueforge-core/src/core/runtime/metrics.ts     |   2 +
- .../tests/agent-session/agentSpecDefaults.test.ts  |  18 ++
- .../agent-session/store/storeContractSuite.ts      |  13 +-
- .../tests/agent-session/testHelpers.ts             |   1 +
- .../tests/agent-session/turnResume.test.ts         | 229 +++++++++++++++++++++
- .../tests/orchestration/helpers/helpers.ts         |   6 +-
- 15 files changed, 329 insertions(+), 5 deletions(-)
-```
+There are two reasonable readings: turn-wide (what the docs say) or per-phase (what the code does, where each approval is a human control point). Changing the default would end some existing approved long-running turns early, so this PR keeps per-phase `iteration_limit` as the default and adds an **opt-in** `config.turn_iteration_limit` (1–1024, unset by default) that counts across pauses, turn rebuilds and sub-agents.
 
-### Checks
+Refs #1642
 
-New/updated regression coverage:
+## Changes
 
-- `validates the optional turn-wide iteration limit` (`agentSpecDefaults.test.ts`) — passed.
-- `resets iteration_limit for each resumed phase by default` (`turnResume.test.ts`) — passed.
-- `enforces turn_iteration_limit across repeated approval pauses` (`turnResume.test.ts`) — passed.
-- `persists turn_iterations across rebuildTurn and starts a new turn at zero` (`turnResume.test.ts`) — passed.
-- `adds each pause once and adds nothing on resume` (`storeContractSuite.ts`) — asserts `pausedTurn.snapshot.metrics.turn_iterations` folds across pauses without changing store inputs/queries.
+- `RuntimeConfigSchema` gains `turn_iteration_limit: z.number().int().positive().max(1024).optional()`; `TurnResourceResolver` passes it to `AgentDefinition.turnIterationLimit`.
+- New `TurnIterationCounter`, created in `SessionHandle` only when `turn_iteration_limit` is set and shared by the main thread and dynamic sub-agents for the turn. It starts at 0 for a new turn and at the persisted `turn_iterations` when a turn resumes or is rebuilt.
+- `AgentThread` increments the counter (and `metrics.turn_iterations`) after each LLM call **only when the limit is set**, so turns without it persist exactly what they did before. Before each LLM call, a thread whose shared counter has reached the limit stops with `You have reached turn iteration limit of N, please request again`; on the main thread this ends the turn with an error.
+- A turn-limit stop is recorded as its own harness-limit label, `turn_iteration_limit` (added to `HarnessLimit`), separate from `iteration_limit`.
+- `turn_iterations` rides in the existing `AgentThreadMetrics` (summed by `addAgentThreadMetrics`), so the existing turn-metrics fold in the Postgres, SQLite and in-memory stores carries it across pause, resume and terminal transitions. There are no new store columns or queries, and `TurnMetrics`/`TurnState` are unchanged.
+- Docs: `turn_iteration_limit` in the **Iteration limit** accordion (sub-agent iterations count toward the same cap; API only) and in the `config` table.
+- Changeset: `@truefoundry/trueforge-core` patch.
 
-Validation results on `fa54a84`:
+This touches the same docs section as the docs PR for the issue. If that one merges first, I'll merge `main` into this branch and resolve it.
 
-- `pnpm format:check` — passed (`All matched files use Prettier code style!`).
-- `pnpm typecheck` — passed across all 5 packages (`trueforge-core`, `assistant-ui-runtime`, `trueforge-ui`, `trueforge`, `frontend`).
-- `pnpm lint:ci --no-cache` — passed.
-- `pnpm test:trueforge-core` — passed: **69 suites passed, 847 passed, 4 skipped**.
-- `pnpm test:assistant-ui-runtime` — passed: **27 files passed, 326 passed**.
-- `pnpm test:trueforge-ui` — Vitest passed: **279 files passed, 2,526 passed**; `pnpm test:package` (`test/packageExports.smoke.mjs`) failed only because the local checkout path (`E:\itc gaurd`) contains a space and upstream's `packageExports.smoke.mjs` calls `execFileSync('pnpm', ['pack', '--pack-destination', tempDir], { shell: true })` unquoted on Windows.
-- `pnpm test:trueforge` — passed: **93 suites passed, 2 skipped; 1,040 passed, 8 skipped**.
-- `pnpm test:frontend` — passed: **6 suites passed, 18 passed**.
-- `pnpm test:store:sqlite` — passed: **15 suites passed, 275 passed, 1 skipped**.
-- `pnpm test:store:local` — failed to start the ephemeral Postgres container (`postgres:17-alpine`) because the Docker Desktop engine (`//./pipe/dockerDesktopLinuxEngine`) could not start in this environment; SQLite store suite passed as above.
+The SDK and OpenAPI files were not regenerated (fork PRs change source only, per CONTRIBUTING); the new optional `RuntimeConfig` field will appear after maintainers regenerate. No UI field was added; the setting is API-only.
+
+## How was this tested?
+
+New and updated tests:
+
+- `agentSpecDefaults.test.ts`: `validates the optional turn-wide iteration limit`. Unset by default; 0, 1025, 1.5 and `'2'` are rejected.
+- `turnResume.test.ts`:
+  - `resets iteration_limit for each resumed phase by default`: documents current behaviour (3 pauses, 4 LLM calls, `done`) and checks that `turn_iterations` is not recorded when the limit is unset.
+  - `enforces turn_iteration_limit across repeated approval pauses`: with a limit of 2, the turn errors after 2 LLM calls and 2 pauses.
+  - `persists turn_iterations across rebuildTurn and starts a new turn at zero`
+- `storeContractSuite.ts`: `turn_iterations` folds across pauses in the store snapshot.
+
+Local results (Windows, Node 24, on 13c21a6):
+
+- `pnpm format:check`: passed
+- `pnpm typecheck`: passed (all 5 packages)
+- `pnpm lint:ci --no-cache`: passed
+- `pnpm test:trueforge-core`: passed (73 suites; 951 passed, 4 skipped)
+- `pnpm test:store:sqlite`: passed (15 suites; 275 passed, 1 skipped)
+
+`pnpm test:store:local` (Postgres) was not run locally because Docker was not available; the Postgres store suite runs in CI.
+
+## Checklist
+
+- [x] I have read the [contributing guidelines](https://github.com/truefoundry/trueforge/blob/main/CONTRIBUTING.md)
+- [ ] `pnpm build`, `pnpm test`, `pnpm typecheck`, `pnpm lint:ci`, and `pnpm format:check` pass locally (see above for exactly which ran)
+- [x] Tests added/updated where it makes sense
+- [x] No hand-edits to generated code (`packages/trueforge-sdk`, `python/trueforge_sdk`, `.github/fern/openapi/openapi.json`, `docs/openapi.json`) — fork PRs omit SDK regen; maintainers regenerate after merge
+- [x] Docs / `.env.example` updated if configuration or behavior changed
+````
