@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
 
 
 def _sha256_or_none(path: Path) -> str | None:
@@ -142,6 +144,10 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         # 13. Non-LLM local preflight + setup_agent static config validation (isolated DB/inputs)
+        # Create an isolated clean demo state (same way demo_reset does) before running preflight --local.
+        from scripts.demo_reset import reset as reset_demo_state
+
+        reset_demo_state(db_path=iso_db, inputs=iso_inputs)
         checks.append(
             _run_step(
                 "13. Non-LLM preflight & config check",

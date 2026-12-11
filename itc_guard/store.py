@@ -13,6 +13,7 @@ server only ever sees approved calls. Denials are recorded in the TrueForge sess
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import sqlite3
@@ -28,6 +29,7 @@ from itc_guard.audit import (
     default_checkpoint_path,
     ensure_audit_table,
     get_db_lock,
+    verify_chain,
     write_checkpoint_atomic,
 )
 from itc_guard.engine import run
@@ -246,6 +248,184 @@ def _parse_money_str(raw: str) -> Decimal | None:
         return None
 
 
+@aggregate_precision()
+def check_balanced_entry(preview: dict[str, Any]) -> tuple[bool, str]:
+    """Verify double-entry balance: debit amount > 0, equals entry amount and sum(credits)."""
+    debit = preview.get("debit") or {}
+    credits = preview.get("credits") or []
+    entry_amt = _parse_money_str(str(preview.get("amount", "")))
+    debit_amt = _parse_money_str(str(debit.get("amount", "")))
+    if entry_amt is None or debit_amt is None or debit_amt <= ZERO or entry_amt != debit_amt:
+        return (
+            False,
+            f"invalid or mismatched debit/entry amount ({debit.get('amount')!r} vs {preview.get('amount')!r})",
+        )
+    if not credits:
+        return False, "journal entry has no credit lines"
+    credit_total = ZERO
+    for line in credits:
+        camt = _parse_money_str(str((line or {}).get("amount", "")))
+        if camt is None or camt <= ZERO:
+            return False, f"invalid credit line amount: {line!r}"
+        credit_total += camt
+    if credit_total != debit_amt:
+        return False, f"unbalanced journal entry: Dr {debit_amt:.2f} != Cr {credit_total:.2f}"
+    return True, f"balanced Dr {debit_amt:.2f} == Cr {credit_total:.2f}"
+
+
+@aggregate_precision()
+def compute_itc_effect(
+    report: Report,
+    ledger_rows: list[dict[str, Any]],
+    outbox_rows: list[dict[str, Any]] | None = None,
+) -> dict[str, str]:
+    """Compute the deterministic GSTR-3B ITC effect of reconciliation and posted actions."""
+    assert report.totals is not None
+    t = report.totals
+    reversals_posted = sum((_parse_money_str(str(r.get("amount", "0"))) or ZERO for r in ledger_rows), ZERO)
+    emails_sent = sum(
+        (_parse_money_str(str(r.get("amount_at_risk", "0"))) or ZERO for r in (outbox_rows or [])),
+        ZERO,
+    )
+    dups_total = sum((it.at_risk for it in report.items if it.category == "DUPLICATE_IN_BOOKS"), ZERO)
+    vendor_total = sum((it.at_risk for it in report.items if it.action == "vendor_email"), ZERO)
+    net_books_itc = t.books_itc.amount - reversals_posted
+    remaining_at_risk = max(ZERO, t.at_risk.amount - reversals_posted)
+    return {
+        "books_itc": f"{t.books_itc.amount:.2f}",
+        "gstr2b_itc": f"{t.gstr2b_itc.amount:.2f}",
+        "itc_supported_by_2b": f"{t.itc_supported_by_2b.amount:.2f}",
+        "at_risk": f"{t.at_risk.amount:.2f}",
+        "reversals_posted": f"{reversals_posted:.2f}",
+        "reversals_pending": f"{max(ZERO, dups_total - reversals_posted):.2f}",
+        "net_books_itc_after_reversals": f"{net_books_itc:.2f}",
+        "remaining_at_risk": f"{remaining_at_risk:.2f}",
+        "vendor_followup_at_risk": f"{vendor_total:.2f}",
+        "vendor_emails_sent_at_risk": f"{emails_sent:.2f}",
+        "held_pending_confirmation": f"{t.held_pending_confirmation.amount:.2f}",
+    }
+
+
+def _verify_written_tx(
+    conn: sqlite3.Connection,
+    *,
+    kind: str,
+    dataset_id: str,
+    action_id: str,
+    result_ref: str,
+    audit_id: int,
+    audit_hash: str,
+) -> None:
+    """Post-write verification inside the active transaction before COMMIT."""
+    ae = conn.execute(
+        "SELECT dataset_id, kind, status, result_ref FROM action_executions WHERE action_id = ?",
+        (action_id,),
+    ).fetchone()
+    if ae is None or ae["dataset_id"] != dataset_id or ae["kind"] != kind or ae["result_ref"] != result_ref:
+        raise RuntimeError(f"post-write verification failed: action_executions mismatch for {action_id}")
+    if ae["status"] != "executed":
+        raise RuntimeError(f"post-write verification failed: unexpected status {ae['status']!r} for {action_id}")
+
+    aud = conn.execute("SELECT row_hash, outcome, dataset_id FROM audit WHERE id = ?", (audit_id,)).fetchone()
+    if aud is None or aud["row_hash"] != audit_hash or aud["outcome"] != "executed" or aud["dataset_id"] != dataset_id:
+        raise RuntimeError(f"post-write verification failed: audit row mismatch for {action_id}")
+
+    if ":" not in result_ref:
+        raise RuntimeError(f"post-write verification failed: invalid result_ref {result_ref!r}")
+    table, row_id_raw = result_ref.split(":", 1)
+    row_id = int(row_id_raw)
+    if kind == "reversal_entry" and table == "ledger":
+        row = conn.execute(
+            "SELECT action_id, dataset_id, amount, debit_account, credits_json FROM ledger WHERE id = ?",
+            (row_id,),
+        ).fetchone()
+        if row is None or row["action_id"] != action_id or row["dataset_id"] != dataset_id:
+            raise RuntimeError(f"post-write verification failed: ledger row missing for {result_ref}")
+        ok, msg = check_balanced_entry(
+            {
+                "amount": row["amount"],
+                "debit": {"account": row["debit_account"], "amount": row["amount"]},
+                "credits": json.loads(row["credits_json"]),
+            }
+        )
+        if not ok:
+            raise RuntimeError(f"post-write verification failed: {msg}")
+    elif kind == "vendor_email" and table == "outbox":
+        row = conn.execute(
+            "SELECT action_id, dataset_id, recipient, amount_at_risk FROM outbox WHERE id = ?",
+            (row_id,),
+        ).fetchone()
+        if (
+            row is None
+            or row["action_id"] != action_id
+            or row["dataset_id"] != dataset_id
+            or not row["recipient"]
+            or _parse_money_str(row["amount_at_risk"]) is None
+        ):
+            raise RuntimeError(f"post-write verification failed: outbox row invalid for {result_ref}")
+    else:
+        raise RuntimeError(f"post-write verification failed: unexpected kind/table {kind!r}/{table!r}")
+
+
+def verify_post_write(db_path: str | Path, dataset_id: str) -> tuple[bool, str]:
+    """Read-only post-write verification of executions, outbox/ledger balance, and audit chain."""
+    db_p = Path(db_path)
+    ok_chain, _cnt, chain_msg = verify_chain(db_p)
+    if not ok_chain:
+        return False, f"audit chain verification failed: {chain_msg}"
+    uri = f"{db_p.resolve().as_uri()}?mode=ro"
+    with contextlib.closing(sqlite3.connect(uri, uri=True)) as conn:
+        conn.row_factory = sqlite3.Row
+        execs = conn.execute(
+            "SELECT action_id, kind, status, result_ref FROM action_executions WHERE dataset_id = ? ORDER BY rowid",
+            (dataset_id,),
+        ).fetchall()
+        for ex in execs:
+            if ex["status"] != "executed":
+                return False, f"unexpected execution status {ex['status']!r} for {ex['action_id']}"
+            ref = str(ex["result_ref"])
+            if ":" not in ref:
+                return False, f"malformed result_ref {ref!r} for {ex['action_id']}"
+            table, rid_s = ref.split(":", 1)
+            rid = int(rid_s)
+            if ex["kind"] == "reversal_entry" and table == "ledger":
+                row = conn.execute(
+                    "SELECT action_id, dataset_id, amount, debit_account, credits_json FROM ledger WHERE id = ?",
+                    (rid,),
+                ).fetchone()
+                if row is None or row["action_id"] != ex["action_id"] or row["dataset_id"] != dataset_id:
+                    return False, f"missing or mismatched ledger row {ref}"
+                ok_bal, bal_msg = check_balanced_entry(
+                    {
+                        "amount": row["amount"],
+                        "debit": {"account": row["debit_account"], "amount": row["amount"]},
+                        "credits": json.loads(row["credits_json"]),
+                    }
+                )
+                if not ok_bal:
+                    return False, f"ledger row {ref} {bal_msg}"
+            elif ex["kind"] == "vendor_email" and table == "outbox":
+                row = conn.execute(
+                    "SELECT action_id, dataset_id, recipient, amount_at_risk FROM outbox WHERE id = ?",
+                    (rid,),
+                ).fetchone()
+                if row is None or row["action_id"] != ex["action_id"] or row["dataset_id"] != dataset_id:
+                    return False, f"missing or mismatched outbox row {ref}"
+                if not row["recipient"] or _parse_money_str(row["amount_at_risk"]) is None:
+                    return False, f"invalid outbox row {ref}"
+            else:
+                return False, f"unsupported execution target {ex['kind']!r} -> {ref!r}"
+        aud_rows = conn.execute(
+            "SELECT args_json FROM audit WHERE dataset_id = ? AND outcome = 'executed' AND tool IN (?, ?)",
+            (dataset_id, "send_vendor_email", "post_journal_entry"),
+        ).fetchall()
+        audited_aids = {json.loads(r["args_json"]).get("action_id") for r in aud_rows}
+        missing_aud = [ex["action_id"] for ex in execs if ex["action_id"] not in audited_aids]
+        if missing_aud:
+            return False, f"executed action(s) missing executed audit entry: {missing_aud}"
+    return True, f"OK: {len(execs)} executed write(s) verified (outbox/ledger, Dr==Cr, audit chain)"
+
+
 class ITCStore:
     """SQLite-backed state store for the ITC Guard MCP server."""
 
@@ -254,7 +434,7 @@ class ITCStore:
         self.checkpoint_path = default_checkpoint_path(self.db_path)
         self._lock = get_db_lock(self.db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn:
             conn.executescript(SCHEMA_SQL)
             self._ensure_ledger_columns(conn)
             ensure_audit_table(conn)
@@ -418,14 +598,14 @@ class ITCStore:
                 self._write_checkpoint(audit_meta[0], audit_meta[1], dataset_id, audit_meta[2])
 
     def get_confirmations(self, dataset_id: str) -> list[dict[str, str]]:
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn:
             row = conn.execute(
                 "SELECT confirmations_json FROM dataset_confirmations WHERE dataset_id = ?", (dataset_id,)
             ).fetchone()
         return json.loads(row["confirmations_json"]) if row else []
 
     def get_dataset(self, dataset_id: str) -> dict[str, Any] | None:
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM datasets WHERE dataset_id = ?", (dataset_id,)).fetchone()
         return dict(row) if row else None
 
@@ -505,11 +685,21 @@ class ITCStore:
                             (action_id, dataset_id, kind, "executed", now, result_ref),
                         )
                         audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "executed", dataset_id)
+                        _verify_written_tx(
+                            conn,
+                            kind=kind,
+                            dataset_id=dataset_id,
+                            action_id=action_id,
+                            result_ref=result_ref,
+                            audit_id=audit_meta[0],
+                            audit_hash=audit_meta[1],
+                        )
                         conn.execute("COMMIT")
                         result = {
                             "status": "executed",
                             "action_id": action_id,
                             "result_ref": result_ref,
+                            "post_write_verified": True,
                             **success_extra,
                         }
             except Exception:
@@ -661,6 +851,11 @@ class ITCStore:
         it = item_by_id[match["item_ids"][0]]
         books_row = next(row for row in report.register_rows if row.ref == it.books_ref)
         preview = build_reversal_preview(it, books_row)
+        balanced_ok, balance_msg = check_balanced_entry(preview)
+        if not balanced_ok:
+            res = {"status": "rejected_unbalanced", "action_id": action_id, "reason": balance_msg}
+            self.log_audit("post_journal_entry", eff_audit, res["status"], dataset_id)
+            return res
         narration = build_journal_narration(it)
 
         def _insert_ledger(conn: sqlite3.Connection, now: str) -> str:
@@ -685,7 +880,7 @@ class ITCStore:
             )
             return f"ledger:{cur.lastrowid}"
 
-        return self._execute_gated_tx(
+        res = self._execute_gated_tx(
             tool_name="post_journal_entry",
             kind="reversal_entry",
             dataset_id=dataset_id,
@@ -700,15 +895,20 @@ class ITCStore:
                 "narration": narration,
                 "debit": preview["debit"],
                 "credits": preview["credits"],
+                "balanced": True,
+                "balance_check": balance_msg,
             },
             _before_second_insert=_before_second_insert,
             _before_checkpoint_write=_before_checkpoint_write,
         )
+        if res.get("status") == "executed":
+            res["itc_effect"] = compute_itc_effect(report, self.list_ledger(dataset_id), self.list_outbox(dataset_id))
+        return res
 
     def count_rows(self, table: str, dataset_id: str | None = None) -> int:
         if table not in ("datasets", "action_executions", "outbox", "ledger", "audit"):
             raise ValueError(f"unknown table {table!r}")
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn:
             if dataset_id is None:
                 (cnt,) = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
             else:
@@ -716,7 +916,7 @@ class ITCStore:
         return int(cnt)
 
     def list_outbox(self, dataset_id: str | None = None) -> list[dict[str, Any]]:
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn:
             if dataset_id is None:
                 rows = conn.execute("SELECT * FROM outbox ORDER BY id ASC").fetchall()
             else:
@@ -726,7 +926,7 @@ class ITCStore:
         return [dict(r) for r in rows]
 
     def list_ledger(self, dataset_id: str | None = None) -> list[dict[str, Any]]:
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn:
             if dataset_id is None:
                 rows = conn.execute("SELECT * FROM ledger ORDER BY id ASC").fetchall()
             else:
@@ -743,7 +943,7 @@ class ITCStore:
 
     def list_executions(self, dataset_id: str) -> dict[str, dict[str, Any]]:
         """Map executed action_id -> {status, result_ref, kind, created_at} for a dataset."""
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT action_id, kind, status, result_ref, created_at FROM action_executions WHERE dataset_id = ?",
                 (dataset_id,),

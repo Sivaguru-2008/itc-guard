@@ -267,3 +267,52 @@ def test_stale_report_json_from_an_earlier_rehearsal_is_not_taken_as_finished(en
     call("reconcile", dataset_id=ds)
     call("export_report", dataset_id=ds)
     assert ws.exported_totals(outputs, ds, db) == ws.report_for_dataset(db, ds, []).totals.to_dict()
+
+
+def test_stale_source_guard_catches_new_upload_disk_edit_and_removal(env, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    inputs, outputs, db, call = env
+    state = outputs / "workspaces.json"
+    reg, g2b = ws.save_pair(inputs, "judge_a", _pair("purchase_register.csv"), _pair("gstr2b.csv"), outputs / "bk")
+    ws.remember_pair(state, "judge_a", reg, g2b)
+    ds = call("load_month", register_file=reg, gstr2b_file=g2b)["dataset_id"]
+    call("reconcile", dataset_id=ds)
+    call("export_report", dataset_id=ds)
+    load = ws.latest_load(db, "judge_a")
+    assert ws.stale_source_reason(db, inputs, state, "judge_a", load) is None
+
+    # 1. Saving a new pair after load_month triggers stale-source guard and hides old totals in the UI
+    reg2, g2b2 = ws.save_pair(
+        inputs,
+        "judge_a",
+        ("new_reg.csv", (C00 / "purchase_register.csv").read_bytes()),
+        ("new_2b.csv", (C00 / "gstr2b.csv").read_bytes()),
+        outputs / "bk",
+    )
+    ws.remember_pair(state, "judge_a", reg2, g2b2)
+    reason = ws.stale_source_reason(db, inputs, state, "judge_a", load)
+    assert reason is not None and "New files were saved" in reason
+
+    monkeypatch.setenv("ITC_OUTPUTS_DIR", str(outputs))
+    monkeypatch.setenv("ITC_DB_PATH", str(db))
+    monkeypatch.setenv("ITC_INPUTS_DIR", str(inputs))
+    monkeypatch.setenv("TRUEFORGE_BASE_URL", "http://127.0.0.1:9")
+    at = AppTest.from_file(str(REPO / "viewer" / "app.py"), default_timeout=60).run()
+    assert not at.exception
+    page = " ".join(str(m.value) for m in at.markdown)
+    assert "Stale source" in page
+    assert "exported report.json matches" not in page
+
+    # 2. Direct disk edit without remember_pair (even restoring saved_at < load.ts) is still caught by byte hash
+    reg3, g2b3 = ws.save_pair(inputs, "judge_a", _pair("purchase_register.csv"), _pair("gstr2b.csv"), outputs / "bk")
+    ds3 = call("load_month", register_file=reg3, gstr2b_file=g2b3)["dataset_id"]
+    load3 = ws.latest_load(db, "judge_a")
+    assert load3["dataset_id"] == ds3
+    assert ws.stale_source_reason(db, inputs, state, "judge_a", load3) is None
+    (inputs / reg3).write_bytes((inputs / reg3).read_bytes() + b"\n")
+    assert "contents on disk changed" in (ws.stale_source_reason(db, inputs, state, "judge_a", load3) or "")
+
+    # 3. Missing source file on disk triggers stale-source guard
+    (inputs / reg3).unlink()
+    assert "no longer in this workspace" in (ws.stale_source_reason(db, inputs, state, "judge_a", load3) or "")

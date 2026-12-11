@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import json
 import os
 import shutil
 import socket
@@ -684,3 +685,64 @@ def test_recovery_reports_already_executed_and_saved_confirmations(mcp_env):
     statuses = {a["action_id"]: a["execution_status"] for a in rec2["proposed_actions"]}
     assert statuses[first_act["action_id"]] == "already_executed"
     assert sum(1 for v in statuses.values() if v == "pending") == len(rec1["proposed_actions"]) - 1
+
+
+def test_balanced_entry_itc_effect_and_post_write_verification(mcp_env):
+    from itc_guard.store import check_balanced_entry, verify_post_write
+
+    # Direct balanced-entry check positive & negative cases
+    ok_bal, _ = check_balanced_entry(
+        {
+            "amount": "180.00",
+            "debit": {"account": "ITC Reversal A/c", "amount": "180.00"},
+            "credits": [
+                {"account": "Input CGST A/c", "amount": "90.00"},
+                {"account": "Input SGST A/c", "amount": "90.00"},
+            ],
+        }
+    )
+    assert ok_bal
+    bad_bal, bad_msg = check_balanced_entry(
+        {
+            "amount": "180.00",
+            "debit": {"account": "ITC Reversal A/c", "amount": "180.00"},
+            "credits": [{"account": "Input CGST A/c", "amount": "90.00"}],
+        }
+    )
+    assert not bad_bal and "unbalanced" in bad_msg
+
+    _copy_case("c00_rubric_example", mcp_env["inputs"])
+    url = mcp_env["url"]
+    ds_id = call_tool(url, "load_month", {"register_file": "purchase_register.csv", "gstr2b_file": "gstr2b.csv"})[
+        "dataset_id"
+    ]
+    actions = call_tool(url, "reconcile", {"dataset_id": ds_id})["proposed_actions"]
+    rev_act = next(a for a in actions if a["kind"] == "reversal_entry")
+    j_res = call_tool(
+        url,
+        "post_journal_entry",
+        {
+            "dataset_id": ds_id,
+            "action_id": rev_act["action_id"],
+            "item_ids": rev_act["item_ids"],
+            "amount": rev_act["amount_at_risk"],
+        },
+    )
+    assert j_res["status"] == "executed"
+    assert j_res["balanced"] is True
+    assert j_res["post_write_verified"] is True
+    assert j_res["itc_effect"]["reversals_posted"] == "1800.00"
+    assert j_res["itc_effect"]["books_itc"] == "18540.00"
+    assert j_res["itc_effect"]["net_books_itc_after_reversals"] == "16740.00"
+
+    ok_pw, msg_pw = verify_post_write(mcp_env["db"], ds_id)
+    assert ok_pw and "Dr==Cr" in msg_pw
+
+    # Tampering ledger credits breaks post-write verification
+    with sqlite3.connect(mcp_env["db"]) as conn:
+        conn.execute(
+            "UPDATE ledger SET credits_json = ? WHERE dataset_id = ?",
+            (json.dumps([{"account": "Input CGST A/c", "amount": "1.00"}]), ds_id),
+        )
+    ok_pw2, msg_pw2 = verify_post_write(mcp_env["db"], ds_id)
+    assert not ok_pw2 and "unbalanced" in msg_pw2

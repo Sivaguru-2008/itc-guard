@@ -58,7 +58,8 @@ def reset(db_path: Path = OUTPUTS / "itc.db", inputs: Path = INPUTS) -> Path:
         shutil.move(str(loose), str(moved / "loose" / loose.name))
 
     store = ITCStore(db_path)
-    store.log_audit("demo_reset", {"backup": backup.relative_to(REPO).as_posix()}, "ok")
+    backup_ref = backup.relative_to(REPO).as_posix() if backup.is_relative_to(REPO) else backup.as_posix()
+    store.log_audit("demo_reset", {"backup": backup_ref}, "ok")
     del store
     return backup
 

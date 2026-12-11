@@ -259,3 +259,32 @@ def test_preflight_keep_state_reports_skip_never_pass_for_state_checks(tmp_path:
     kept_by = {c["name"]: c["status"] for c in kept["checks"]}
     assert kept_by["Demo DB clean"] == "SKIP" and kept_by["inputs/ empty"] == "SKIP"
     assert kept_by["Audit verify OK"] == "PASS"
+
+
+def test_demo_reset_isolated_state_passes_preflight_local(tmp_path: Path, monkeypatch):
+    """qa-local uses demo_reset.reset() in a temp dir before preflight --local."""
+    from scripts.demo_reset import reset as reset_demo_state
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "TRUEFORGE_BASE_URL=http://127.0.0.1:59991\nITC_MODEL=tfy-gateway/gpt-6-luna\n"
+        "ITC_MCP_URL=http://127.0.0.1:59992/mcp\nITC_VIEWER_URL=http://127.0.0.1:59993\n",
+        encoding="utf-8",
+    )
+    for k in ("TRUEFORGE_BASE_URL", "TRUEFORGE_TOKEN", "ITC_MODEL", "ITC_MCP_URL", "ITC_VIEWER_URL", "ITC_DB_PATH"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(preflight.httpx, "get", lambda *_a, **_kw: (_ for _ in ()).throw(httpx.ConnectError("down")))
+
+    iso_db = tmp_path / "isolated_clean.db"
+    iso_inputs = tmp_path / "isolated_inputs"
+    backup = reset_demo_state(db_path=iso_db, inputs=iso_inputs)
+    assert backup.is_dir()
+
+    code, payload = preflight.run_preflight(
+        ["--local", "--json", "--env-file", str(env_file), "--db", str(iso_db), "--inputs-dir", str(iso_inputs)]
+    )
+    assert code == 0
+    by_name = {c["name"]: c["status"] for c in payload["checks"]}
+    assert by_name["Demo DB clean"] == "PASS"
+    assert by_name["inputs/ empty"] == "PASS"
+    assert by_name["Audit verify OK"] == "PASS"

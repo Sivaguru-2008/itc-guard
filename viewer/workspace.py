@@ -15,6 +15,7 @@ It never calls a model, never sends an approval, and never writes to the databas
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -28,7 +29,7 @@ from typing import Any
 
 from itc_guard.engine import run
 from itc_guard.report import Report
-from itc_guard.store import compute_proposed_actions
+from itc_guard.store import check_balanced_entry, compute_itc_effect, compute_proposed_actions, verify_post_write
 
 LANES = {"judge_a": "Normal case", "judge_b": "Hard case"}
 ALLOWED_SUFFIXES = (".csv", ".xlsx")
@@ -280,6 +281,85 @@ def audit_span(db_path: Path, dataset_id: str) -> tuple[str, str | None] | None:
     if not first or not first[0]["t"]:
         return None
     return first[0]["t"], (last[0]["t"] if last else None)
+
+
+def stale_source_reason(
+    db_path: Path,
+    inputs_dir: Path,
+    state_file: Path,
+    lane: str,
+    load: dict[str, Any],
+) -> str | None:
+    """Return why the latest load_month no longer matches the lane's current files, or None if fresh."""
+    current = current_pair(state_file, inputs_dir, lane)
+    if current is not None:
+        if str(current.get("saved_at") or "") > str(load.get("ts") or ""):
+            return (
+                "New files were saved to this workspace after the last agent run; waiting for the agent to load them."
+            )
+        if current.get("register") != load.get("register_file") or current.get("gstr2b") != load.get("gstr2b_file"):
+            return "Current workspace files differ from the last loaded files; waiting for the agent to load them."
+        reg_path = inputs_dir / str(current["register"])
+        g2b_path = inputs_dir / str(current["gstr2b"])
+    else:
+        reg_rel = str(load.get("register_file") or "")
+        g2b_rel = str(load.get("gstr2b_file") or "")
+        reg_path = inputs_dir / reg_rel
+        g2b_path = inputs_dir / g2b_rel
+        if not (reg_rel and g2b_rel and reg_path.is_file() and g2b_path.is_file()):
+            return "Source files for the last run are no longer in this workspace; waiting for new files to be loaded."
+
+    if load.get("outcome") == "ok" and load.get("dataset_id"):
+        rows = read_rows(
+            db_path,
+            "SELECT register_bytes, gstr2b_bytes FROM datasets WHERE dataset_id = ?",
+            (load["dataset_id"],),
+        )
+        if not rows:
+            return "Loaded dataset is missing from the database; waiting for the agent to reload."
+        ds = rows[0]
+        try:
+            reg_hash = hashlib.sha256(reg_path.read_bytes()).hexdigest()
+            g2b_hash = hashlib.sha256(g2b_path.read_bytes()).hexdigest()
+        except OSError:
+            return "Current source files could not be read; waiting for the agent to reload."
+        if (
+            reg_hash != hashlib.sha256(bytes(ds["register_bytes"])).hexdigest()
+            or g2b_hash != hashlib.sha256(bytes(ds["gstr2b_bytes"])).hexdigest()
+        ):
+            return (
+                "Source file contents on disk changed after the last agent load; waiting for the agent to reload them."
+            )
+    return None
+
+
+def itc_effect_for_dataset(db_path: Path, report: Report, dataset_id: str) -> dict[str, str]:
+    """Read-only GSTR-3B ITC effect summary for a loaded dataset."""
+    ledger_rows = read_rows(db_path, "SELECT * FROM ledger WHERE dataset_id = ? ORDER BY id", (dataset_id,))
+    outbox_rows = read_rows(db_path, "SELECT * FROM outbox WHERE dataset_id = ? ORDER BY id", (dataset_id,))
+    return compute_itc_effect(report, ledger_rows, outbox_rows)
+
+
+def entry_balance_check(ledger_row: dict[str, Any]) -> tuple[bool, str]:
+    """Verify Dr == sum(Cr) for a persisted ledger row."""
+    try:
+        credits = json.loads(ledger_row.get("credits_json") or "[]")
+    except (TypeError, ValueError):
+        credits = []
+    return check_balanced_entry(
+        {
+            "amount": ledger_row.get("amount", ""),
+            "debit": {"account": ledger_row.get("debit_account", ""), "amount": ledger_row.get("amount", "")},
+            "credits": credits,
+        }
+    )
+
+
+def post_write_verification(db_path: Path, dataset_id: str) -> tuple[bool, str]:
+    """Read-only post-write verification of executions, outbox/ledger balance, and audit chain."""
+    if not db_path.exists():
+        return False, "database missing"
+    return verify_post_write(db_path, dataset_id)
 
 
 # ------------------------------------------------------------------------------------ TrueForge (GET)

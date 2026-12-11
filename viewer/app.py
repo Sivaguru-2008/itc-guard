@@ -172,15 +172,19 @@ def load_files(lane: str, label: str) -> None:
 def results(lane: str, label: str) -> None:
     st.markdown("### 3 · Result")
     load = ws.latest_load(DB, lane)
-    current = ws.current_pair(STATE, INPUTS, lane)
     if load is None:
         badge("Waiting for the agent to load this workspace's files", "wait")
         return
-    if current and current.get("saved_at", "") > str(load["ts"]):
-        st.warning("New files were saved after the last run. The previous run is shown until the agent loads them.")
 
     sessions, tf_error = cached_sessions(ws.last_reset_ts(DB))
     lane_sessions = [s for s in sessions or [] if lane in s.lanes]
+    stale_reason = ws.stale_source_reason(DB, INPUTS, STATE, lane, load)
+    if stale_reason:
+        badge("Stale source: waiting for the agent to load current files", "wait")
+        st.warning(stale_reason)
+        cost_panel(lane_sessions, sessions is None, tf_error, None)
+        return
+
     outcome = str(load["outcome"])
     if outcome.startswith("stopped"):
         stop = ws.stop_for_files(INPUTS, load["register_file"], load["gstr2b_file"]) or {}
@@ -316,11 +320,32 @@ def actions_panel(lane: str, dataset_id: str, report, sessions, tf_error: str) -
     else:
         st.info("No vendor emails or reversal entries are proposed for this case.")
     n_blocked = sum(blocked.values())
+    pw_ok, pw_msg = ws.post_write_verification(DB, dataset_id)
     st.caption(
         f"Exactly-once guard: {len(executed)} executed, each at most once per action_id; "
-        f"{n_blocked} repeated call(s) refused by the server. "
+        f"{n_blocked} repeated call(s) refused by the server. Post-write verification: {pw_msg}. "
         + ("" if sessions is not None else f"TrueForge not readable ({tf_error}): approval outcomes not shown.")
     )
+    if not pw_ok:
+        st.error(f"Post-write verification failed: {pw_msg}")
+
+    effect = ws.itc_effect_for_dataset(DB, report, dataset_id)
+    st.markdown("#### ITC effect (after posted reversals)")
+    st.dataframe(
+        [
+            {
+                "Books ITC": inr(effect["books_itc"]),
+                "Reversals posted": inr(effect["reversals_posted"]),
+                "Net books ITC": inr(effect["net_books_itc_after_reversals"]),
+                "Supported by 2B": inr(effect["itc_supported_by_2b"]),
+                "Remaining at risk": inr(effect["remaining_at_risk"]),
+                "Vendor follow-ups sent": inr(effect["vendor_emails_sent_at_risk"]),
+            }
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+
     outbox = ws.read_rows(DB, "SELECT * FROM outbox WHERE dataset_id = ? ORDER BY id", (dataset_id,))
     ledger = ws.read_rows(DB, "SELECT * FROM ledger WHERE dataset_id = ? ORDER BY id", (dataset_id,))
     if outbox or ledger:
@@ -333,8 +358,10 @@ def actions_panel(lane: str, dataset_id: str, report, sessions, tf_error: str) -
                     credits = json.loads(r.get("credits_json") or "[]")
                 except ValueError:
                     credits = []
+                bal_ok, bal_msg = ws.entry_balance_check(r)
                 lines = [f"Dr {r.get('debit_account') or 'ITC Reversal A/c'} {inr(r['amount'])}"]
                 lines += [f"   Cr {c.get('account', '')} {inr(c.get('amount', ''))}" for c in credits]
+                lines.append(f"   [{'PASS' if bal_ok else 'FAIL'}] {bal_msg}")
                 st.markdown(f"**Journal entry** {esc(r['action_id'])} · {esc(r['narration'])}")
                 st.code("\n".join(lines), language="text")
 

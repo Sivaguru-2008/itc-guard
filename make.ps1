@@ -17,7 +17,7 @@
   pdfs   regenerate the one-page brief and the slides PDF from the latest evidence
 #>
 param(
-    [Parameter(Position = 0)][ValidateSet("demo-start", "unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer", "preflight", "qa-local", "audit", "demo-reset", "pdfs")][string]$Target = "unit",
+    [Parameter(Position = 0)][ValidateSet("demo-start", "unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer", "preflight", "qa-local", "redteam", "audit", "demo-reset", "pdfs")][string]$Target = "unit",
     [Parameter(Position = 1)][string]$Case = "",
     [switch]$Live,
     [string]$Model = "",
@@ -305,6 +305,13 @@ switch ($Target) {
         Push-Location $Root
         try {
             & $Py scripts\qa_local.py @Rest
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
+    }
+    "redteam" {
+        Push-Location $Root
+        try {
+            & $Py -m qa.redteam @Rest
             exit $LASTEXITCODE
         } finally { Pop-Location }
     }
