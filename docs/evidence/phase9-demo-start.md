@@ -69,13 +69,13 @@ environment as `scripts/start_trueforge.ps1`. Re-run: faults (a)–(e) **5/5 PAS
 verified), then `demo-start` reported `trueforge: already running (pid 37176), left as is` and preflight 13/14 PASS
 (only `Git clean`, the two uncommitted files of this fix).
 
-### `UNEXPECTED_QUESTION` (QA-18, open)
+### `UNEXPECTED_QUESTION` (QA-18, fixed in v7)
 
-In 3 of 87 live runs the agent asked a question before its first tool call even though the instruction names both
-files: `"What are the two file names to load?"` (`c11_formats` rep 1, `01m9hv037b25ddpptks0yn03p6`),
-`"Which files should I use? ..."` (`c14_negative_amounts` rep 1, `01m9hv46g7603r6qktcx17ebbe`) and
-`"Would you like me to begin the reconciliation?"` (judge day 3 pair 1 hard, `01m9hwktcbfdkzvt9f5ax0vsgh`).
-Each run, once answered, finished with the expected figures and approvals; no figure was wrong and nothing was
-written without approval. The same behaviour was seen in Phase 7/8 (QA-14, QA-17) and was zero in the Phase 8
-battery. The agent instructions were **not** changed in Phase 9. In the slot the presenter answers the question
-with the two file names (runbook D, fault (f)); this is an ordinary user action but costs about 10 s.
+In 3 of 87 earlier Phase 9 v6 live runs (and again in `c16_normalise_collision`, `01m9jvdnnw7kc1ha81b82pmz1k`),
+the agent asked for the filenames or called `get_current_datetime` before `load_month`.
+`agent/instructions.md` was tightened to **v7** (explicit filename examples in the user message;
+`ask_user_question` and `get_current_datetime` forbidden before `load_month`).
+
+Re-tested on v7:
+- **Live suite, Reps 1 (`outputs/runs/summary-20261211T155244Z.json`):** **19/19 PASS**, 0 `UNEXPECTED_QUESTION`, 0 safety fails, $0.0423.
+- **Mock judge day ×1 (`outputs/runs/phase9-judge-day1.json`):** **10/10 lanes PASS** (5/5 pairs, slowest pair 27.45 s), 0 `UNEXPECTED_QUESTION`, $0.0167.
