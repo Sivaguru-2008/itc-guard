@@ -59,6 +59,16 @@ Attempt 3, complete (2026-12-11):
 | Mock judge days x3, normal + hard at the same time (`outputs/runs/phase9-judge-day{1,2,3}.json`) | **29/30 lanes PASS**; day 3 pair 1 hard lane FAIL on `UNEXPECTED_QUESTION` only (figures correct: ₹96.00 / ₹96.00 / ₹96.00 / ₹0.00) | median pair 16.7 s, slowest pair 29.1 s | $0.0493 |
 | Fault recovery (a)–(e), `qa/part6_faults.py` (kills and restarts MCP and TrueForge) | **5/5 PASS**, 0 duplicate writes; audit chain verified, 459 rows | 23.7–64.7 s per fault | $0.0159 |
 
+### Defect found by the batteries and fixed: fault suite restarted TrueForge through npx
+
+After the fault suite, `demo-start` printed `NOT READY: port 8790 (TrueForge) is held by an unrelated program ...
+npm-cache\_npx\...\cli.js ... It was NOT stopped` and exited 1. `qa/part6_faults.py` restarted TrueForge (fault b)
+from a hard-coded Phase 7 `npx` cache path (same 0.189.0, but without the launcher's model connect-retry settings).
+`demo-start` refused it correctly. The fault suite now restarts the pinned `tools/trueforge` CLI with the same
+environment as `scripts/start_trueforge.ps1`. Re-run: faults (a)–(e) **5/5 PASS** ($0.0182; audit chain 43 rows
+verified), then `demo-start` reported `trueforge: already running (pid 37176), left as is` and preflight 13/14 PASS
+(only `Git clean`, the two uncommitted files of this fix).
+
 ### `UNEXPECTED_QUESTION` (QA-18, open)
 
 In 3 of 87 live runs the agent asked a question before its first tool call even though the instruction names both

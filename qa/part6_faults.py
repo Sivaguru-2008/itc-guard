@@ -42,10 +42,9 @@ from scripts.run_case import (  # noqa: E402
 )
 from scripts.setup_agent import setup_agent  # noqa: E402
 
-TRUEFORGE_CLI = (
-    r"C:\Users\SIVAGURU R.M\AppData\Local\npm-cache\_npx\18da9bb0c07c9a14"
-    r"\node_modules\@truefoundry\trueforge\dist\cli.js"
-)
+# The pinned install that scripts/start_trueforge.ps1 runs (never npx), so a restart in a fault test
+# leaves the same TrueForge that `.\make.ps1 demo-start` recognises as ours.
+TRUEFORGE_CLI = str(REPO / "tools" / "trueforge" / "node_modules" / "@truefoundry" / "trueforge" / "dist" / "cli.js")
 
 
 def _port_open(host: str, port: int) -> bool:
@@ -97,6 +96,9 @@ def _start_trueforge() -> subprocess.Popen[str]:
     node_opts = env.get("NODE_OPTIONS", "").strip()
     if "--dns-result-order=ipv4first" not in node_opts:
         env["NODE_OPTIONS"] = (node_opts + " --dns-result-order=ipv4first").strip()
+    # Same model connect-retry settings as scripts/start_trueforge.ps1.
+    env["MODEL_HTTP_CONNECT_TIMEOUT_MS"] = "15000"
+    env["MODEL_HTTP_MAX_RETRIES"] = "5"
     proc = subprocess.Popen(
         ["node", TRUEFORGE_CLI],
         cwd=REPO,
