@@ -45,17 +45,98 @@ INK, ACCENT, MUTED, BAND = "#152e39", "#20665c", "#4a5d66", "#e8f1ef"
 def gh_json(*args: str) -> object:
     out = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
     if out.returncode != 0:
-        raise SystemExit(f"gh {' '.join(args[:3])} failed: {out.stderr.strip()[:200]}")
+        raise RuntimeError(f"gh {' '.join(args[:3])} failed: {out.stderr.strip()[:200]}")
     return json.loads(out.stdout)
+
+
+def _github_rest_ipv4(path: str) -> object:
+    """Fetch public GitHub REST JSON over IPv4 (-4) when Go's gh hits NAT64/IPv6 drops."""
+    import time
+
+    url = f"https://api.github.com/{path.lstrip('/')}"
+    cmd = [
+        "curl.exe",
+        "-4",
+        "--tlsv1.2",
+        "-sSf",
+        "-H",
+        "Accept: application/vnd.github+json",
+        "-H",
+        "User-Agent: ITC-Guard-PDF",
+    ]
+    tok = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True)
+    if tok.returncode == 0 and tok.stdout.strip():
+        cmd += ["-H", f"Authorization: Bearer {tok.stdout.strip()}"]
+    cmd.append(url)
+    last_err = ""
+    for attempt in range(4):
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+        if out.returncode == 0:
+            return json.loads(out.stdout)
+        last_err = out.stderr.strip()[:200]
+        if attempt < 3:
+            time.sleep(1.0)
+    raise SystemExit(f"GitHub REST IPv4 GET {path} failed: {last_err}")
 
 
 def upstream() -> dict:
     """Read issue / docs PR / feature PR state from GitHub and build the exact sentence for the PDFs."""
-    issue = gh_json("issue", "view", str(ISSUE), "-R", UPSTREAM_REPO, "--json", "state,comments,url")
-    docs = gh_json("pr", "view", str(DOCS_PR), "-R", UPSTREAM_REPO, "--json", "state,mergedAt,comments,reviews,url")
-    mine = gh_json(
-        "pr", "list", "-R", UPSTREAM_REPO, "--author", "@me", "--state", "all", "--json", "number,headRefName,state,url"
-    )
+    try:
+        issue = gh_json("issue", "view", str(ISSUE), "-R", UPSTREAM_REPO, "--json", "state,comments,url")
+        docs = gh_json("pr", "view", str(DOCS_PR), "-R", UPSTREAM_REPO, "--json", "state,mergedAt,comments,reviews,url")
+        mine = gh_json(
+            "pr",
+            "list",
+            "-R",
+            UPSTREAM_REPO,
+            "--author",
+            "@me",
+            "--state",
+            "all",
+            "--json",
+            "number,headRefName,state,url",
+        )
+    except RuntimeError:
+        raw_issue = _github_rest_ipv4(f"repos/{UPSTREAM_REPO}/issues/{ISSUE}")
+        raw_issue_comments = _github_rest_ipv4(f"repos/{UPSTREAM_REPO}/issues/{ISSUE}/comments")
+        raw_pr = _github_rest_ipv4(f"repos/{UPSTREAM_REPO}/pulls/{DOCS_PR}")
+        raw_pr_comments = _github_rest_ipv4(f"repos/{UPSTREAM_REPO}/issues/{DOCS_PR}/comments")
+        raw_pr_reviews = _github_rest_ipv4(f"repos/{UPSTREAM_REPO}/pulls/{DOCS_PR}/reviews")
+        raw_pulls = _github_rest_ipv4(f"repos/{UPSTREAM_REPO}/pulls?state=all&per_page=100")
+
+        def _norm_comments(items: list[dict]) -> list[dict]:
+            return [
+                {
+                    "author": {"login": (c.get("user") or {}).get("login", "")},
+                    "authorAssociation": c.get("author_association", ""),
+                    "createdAt": c.get("created_at"),
+                    "submittedAt": c.get("submitted_at"),
+                }
+                for c in items
+            ]
+
+        issue = {
+            "state": str(raw_issue["state"]).upper(),
+            "comments": _norm_comments(raw_issue_comments),
+            "url": raw_issue["html_url"],
+        }
+        docs = {
+            "state": "MERGED" if raw_pr.get("merged_at") else str(raw_pr["state"]).upper(),
+            "mergedAt": raw_pr.get("merged_at"),
+            "comments": _norm_comments(raw_pr_comments),
+            "reviews": _norm_comments(raw_pr_reviews),
+            "url": raw_pr["html_url"],
+        }
+        mine = [
+            {
+                "number": p["number"],
+                "headRefName": (p.get("head") or {}).get("ref"),
+                "state": "MERGED" if p.get("merged_at") else str(p["state"]).upper(),
+                "url": p["html_url"],
+            }
+            for p in raw_pulls
+            if (p.get("user") or {}).get("login") == "Sivaguru-2008"
+        ]
     feature = next((p for p in mine if p["headRefName"] == FEATURE_BRANCH), None)
     responses = [
         {"where": f"#{n}", "login": c["author"]["login"], "at": c.get("createdAt") or c.get("submittedAt")}
@@ -223,9 +304,9 @@ def build_brief(e: dict) -> int:
         "calls eight MCP tools on a streamable HTTP server, asks the user about held probable or ambiguous "
         "matches with ask_user_question, renders KPI cards and a non-matched table with Generative UI, and "
         "requests TrueForge tool approval for each send_vendor_email and post_journal_entry. The server accepts "
-        "only proposed actions, executes each action id once (a repeat returns already_executed), and writes "
-        "every call to a SHA-256 hash-chained audit log with an external checkpoint. A read-only back-office "
-        "viewer shows emails, ledger entries, the exactly-once guard and the audit-chain status.",
+        "only proposed actions, verifies double-entry balance (Dr == Cr) and post-write persistence, executes "
+        "each action id once, and writes every call to a SHA-256 hash-chained audit log with an external "
+        "checkpoint. A read-only judge view checks stale sources, ITC effect, approvals and audit integrity.",
     )
     add("h", "Test results")
     for line in results_text(e):
@@ -374,9 +455,11 @@ def build_slides(e: dict) -> int:
             "<b>Rules (first match wins):</b> invalid row, duplicate in books, matched, tax-head mismatch, value "
             "mismatch (min of books and 2B supported), probable / ambiguous (held), missing in 2B, missing in books.",
             "<b>Two gates:</b> TrueForge approval card, then the server: only proposed actions, at most once per "
-            "action id, capped per dataset, inside one SQLite transaction with the audit row.",
-            "<b>Tamper evidence:</b> SHA-256 hash chain plus external checkpoint; the viewer shows "
-            '"Audit chain: OK (N rows)" or the broken row in red.',
+            "action id, capped per dataset, balanced-entry check (Dr == Cr) and post-write verification inside one "
+            "SQLite transaction with the audit row.",
+            "<b>Tamper &amp; stale-source guards:</b> SHA-256 hash chain plus external checkpoint; the judge view "
+            'shows "Audit chain verified: N hash-chained rows" (or red on failure), ITC effect after reversals, and '
+            "blocks stale results when workspace files change.",
         ],
         40,
         H - 120,
@@ -445,11 +528,11 @@ def build_slides(e: dict) -> int:
         c,
         [
             "<b>Live run</b> (only load, type, approve or reject):",
-            "1. Judges' files into inputs/judge_a and inputs/judge_b.",
-            "2. Same instruction as the samples in the TrueForge session.",
-            "3. Answer held-item questions; approve or deny each card.",
-            "4. Viewer: emails, ledger, exactly-once guard, audit chain.",
-            "Before the slot: .\\make.ps1 demo-reset, then preflight (all PASS).",
+            "1. Load: pick each case's two files in the judge view.",
+            "2. Run: same instruction as the samples, one TrueForge chat per case.",
+            "3. Approve or deny each card; answer held-item questions.",
+            "Then inspect: totals, file:row evidence, action status, cost.",
+            "Before the slot: .\\make.ps1 demo-start (reset, preflight all PASS, tabs open).",
         ],
         500,
         H - 120,

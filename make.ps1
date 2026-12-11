@@ -1,7 +1,12 @@
 <#
 .SYNOPSIS
-  ITC Guard task runner.  Usage:  .\make.ps1 unit | cases | lint | serve | e2e <case> | demo-reset | pdfs | ...
+  ITC Guard task runner.  Usage:  .\make.ps1 demo-start | unit | cases | lint | serve | e2e <case> | demo-reset | pdfs | ...
 .DESCRIPTION
+  demo-start  the one pre-presentation command: start the pinned TrueForge, the MCP server and the viewer
+              (each only if it is not already running; a port held by an unrelated program is never
+              stopped), back up and reset the demo state (demo-reset), run preflight, and open the viewer
+              plus one TrueForge chat tab per case. -NoReset keeps the current state (mid-demo restart of a
+              crashed service); -NoBrowser opens no tabs. Exit 0 only when preflight passes.
   unit   run pytest
   cases  regenerate every synthetic case under cases/ (c00_rubric_example is hand-written and kept)
   lint   ruff check + ruff format --check, if ruff is installed
@@ -12,13 +17,15 @@
   pdfs   regenerate the one-page brief and the slides PDF from the latest evidence
 #>
 param(
-    [Parameter(Position = 0)][ValidateSet("unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer", "preflight", "qa-local", "audit", "demo-reset", "pdfs")][string]$Target = "unit",
+    [Parameter(Position = 0)][ValidateSet("demo-start", "unit", "cases", "lint", "serve", "e2e", "test", "heldout", "viewer", "preflight", "qa-local", "redteam", "audit", "demo-reset", "pdfs")][string]$Target = "unit",
     [Parameter(Position = 1)][string]$Case = "",
     [switch]$Live,
     [string]$Model = "",
     [int]$Reps = 1,
     [int]$N = 5,
     [double]$BudgetUsd = 0,
+    [switch]$NoReset,
+    [switch]$NoBrowser,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
 )
 
@@ -50,50 +57,140 @@ $Cases = @(
     @("c17_cp1252_rupee", 40, 118, "cp1252_rupee:6", "", @("--encoding", "cp1252"))
 )
 
-function Stop-Port([int]$Port) {
-    # Stop whatever listens on $Port (viewer 8501, MCP server 8765) so it releases outputs\itc.db.
-    $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-    foreach ($procId in ($conns | Select-Object -ExpandProperty OwningProcess -Unique)) {
-        Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+# Our three services, recognised by command line so nothing unrelated is ever stopped.
+$Services = @{
+    8790 = @{ Name = "TrueForge"; Pattern = "*\tools\trueforge\node_modules\@truefoundry\trueforge\dist\cli.js*" }
+    8765 = @{ Name = "MCP server"; Pattern = "*-m itc_guard.server*" }
+    8501 = @{ Name = "viewer"; Pattern = "*streamlit run viewer\app.py*" }
+}
+
+function Get-PortOwner([int]$Port) {
+    # "free", "ours" or "foreign" (+ pid and command line) for whatever listens on $Port.
+    $conns = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+    if ($conns.Count -eq 0) { return @{ State = "free" } }
+    $procId = ($conns | Select-Object -ExpandProperty OwningProcess -First 1)
+    $cmd = (Get-CimInstance Win32_Process -Filter "ProcessId=$procId" -ErrorAction SilentlyContinue).CommandLine
+    $ours = $cmd -and ($cmd -like $Services[$Port].Pattern)
+    if ($ours -and $Port -eq 8790) { $ours = $cmd -like "*$Root\tools\trueforge*" }  # this checkout's pin only
+    return @{ State = $(if ($ours) { "ours" } else { "foreign" }); Pid = $procId; Cmd = $cmd }
+}
+
+function Assert-NotForeign([int]$Port) {
+    $o = Get-PortOwner $Port
+    if ($o.State -eq "foreign") {
+        throw ("port $Port ($($Services[$Port].Name)) is held by an unrelated program, pid $($o.Pid): " +
+            "$($o.Cmd). It was NOT stopped. Close it yourself, then re-run.")
     }
+    return $o
+}
+
+function Stop-Port([int]$Port) {
+    # Stop OUR service on $Port (MCP server 8765, viewer 8501) so it releases outputs\itc.db.
+    # Refuses (throws) when the listener is not ours.
+    $o = Assert-NotForeign $Port
+    if ($o.State -ne "ours") { return }
+    Stop-Process -Id $o.Pid -Force -ErrorAction SilentlyContinue
     for ($i = 0; $i -lt 20; $i++) {
         if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { return }
         Start-Sleep -Milliseconds 500
     }
+    throw "port $Port still in use 10 s after stopping pid $($o.Pid)"
+}
+
+function Wait-Http([string]$Url, [int]$Seconds) {
+    for ($i = 0; $i -lt $Seconds; $i++) {
+        try {
+            if ((Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 2).StatusCode -eq 200) { return $true }
+        } catch { Start-Sleep -Seconds 1 }
+    }
+    return $false
+}
+
+function Start-TrueForge {
+    $o = Assert-NotForeign 8790
+    if ($o.State -eq "ours") { Write-Output "trueforge: already running (pid $($o.Pid)), left as is"; return }
+    & (Join-Path $Root "scripts\start_trueforge.ps1") -Background | Out-Null
+    if (Wait-Http "http://127.0.0.1:8790/healthz" 90) { Write-Output "trueforge: started on http://localhost:8790" }
+    else { throw "TrueForge did not answer /healthz within 90 s (see outputs\trueforge.log.err)" }
 }
 
 function Start-Mcp {
-    # Restart the ITC Guard MCP server in the background on the fresh DB (same as .\make.ps1 serve).
+    # Start the ITC Guard MCP server in the background (same as .\make.ps1 serve) unless ours already runs.
+    $o = Assert-NotForeign 8765
+    if ($o.State -eq "ours") { Write-Output "mcp: already running (pid $($o.Pid)), left as is"; return }
     $log = Join-Path $Root "outputs\mcp.log"
     Start-Process -FilePath $Py -WorkingDirectory $Root -WindowStyle Hidden `
         -ArgumentList @("-m", "itc_guard.server") -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     for ($i = 0; $i -lt 30; $i++) {
         if (Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue) {
-            Write-Output "mcp: restarted on http://127.0.0.1:8765/mcp"
+            Write-Output "mcp: started on http://127.0.0.1:8765/mcp"
             return
         }
         Start-Sleep -Seconds 1
     }
-    Write-Output "mcp: did not listen on :8765 within 30 s (see outputs\mcp.log.err)"
+    throw "mcp: did not listen on :8765 within 30 s (see outputs\mcp.log.err)"
 }
 
 function Start-Viewer {
+    $o = Assert-NotForeign 8501
+    if ($o.State -eq "ours") { Write-Output "viewer: already running (pid $($o.Pid)), left as is"; return }
     $log = Join-Path $Root "outputs\viewer.log"
+    # Loopback only: the viewer accepts file uploads into inputs\judge_a and inputs\judge_b.
     Start-Process -FilePath $Py -WorkingDirectory $Root -WindowStyle Hidden `
-        -ArgumentList @("-m", "streamlit", "run", "viewer\app.py", "--server.headless", "true", "--server.port", "8501") `
+        -ArgumentList @("-m", "streamlit", "run", "viewer\app.py", "--server.headless", "true", "--server.port", "8501",
+            "--server.address", "127.0.0.1", "--browser.gatherUsageStats", "false") `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err"
-    for ($i = 0; $i -lt 30; $i++) {
-        try {
-            if ((Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:8501" -TimeoutSec 2).StatusCode -eq 200) {
-                Write-Output "viewer: restarted on http://localhost:8501"
-                return
-            }
-        } catch { Start-Sleep -Seconds 1 }
-    }
-    Write-Output "viewer: did not answer on :8501 within 30 s (see outputs\viewer.log.err)"
+    if (Wait-Http "http://127.0.0.1:8501" 45) { Write-Output "viewer: started on http://127.0.0.1:8501"; return }
+    throw "viewer: did not answer on :8501 within 45 s (see outputs\viewer.log.err)"
 }
 
 switch ($Target) {
+    "demo-start" {
+        # The single pre-presentation command (docs/DEMO_RUNBOOK.md, part A). Idempotent: a service that is
+        # already running (and is ours) is left alone; demo-reset backs everything up before it empties it.
+        New-Item -ItemType Directory -Force (Join-Path $Root "outputs") | Out-Null
+        try {
+            Start-TrueForge
+            if ($NoReset) {
+                Write-Output "state: kept (-NoReset)"
+            } else {
+                Stop-Port 8501
+                Stop-Port 8765
+                Push-Location $Root
+                # Native stderr must not become a terminating error (PowerShell 5.1 with 2>&1 / Tee-Object).
+                $ErrorActionPreference = "Continue"
+                try { & $Py scripts\demo_reset.py; $code = $LASTEXITCODE }
+                finally { $ErrorActionPreference = "Stop"; Pop-Location }
+                if ($code -ne 0) { throw "demo_reset.py failed (exit $code)" }
+            }
+            Start-Mcp
+            Start-Viewer
+        } catch {
+            Write-Output "NOT READY: $($_.Exception.Message)"
+            exit 1
+        }
+        Push-Location $Root
+        $ErrorActionPreference = "Continue"  # preflight logs HTTP requests on stderr
+        try {
+            $pf = @("scripts\preflight.py")
+            if ($NoReset) { $pf += "--keep-state" }
+            & $Py @pf @Rest
+            $code = $LASTEXITCODE
+        } finally { $ErrorActionPreference = "Stop"; Pop-Location }
+        if ($code -ne 0) {
+            Write-Output "NOT READY: preflight reported FAIL above. Fix it, then run .\make.ps1 demo-start again."
+            exit $code
+        }
+        if (-not $NoBrowser) {
+            Start-Process "http://127.0.0.1:8501"                       # viewer: Normal case / Hard case tabs
+            # The agent's own page, not TrueForge's "New Chat" (/?try_agent_name=), which is a plain chat on the
+            # default model with no MCP tools and no approvals.
+            Start-Process "http://localhost:8790/agents/itc-guard"  # TrueForge itc-guard chat, normal case
+            Start-Process "http://localhost:8790/agents/itc-guard"  # TrueForge itc-guard chat, hard case
+        }
+        Write-Output "READY: TrueForge http://localhost:8790 | MCP http://127.0.0.1:8765/mcp | viewer http://127.0.0.1:8501"
+        exit 0
+    }
     "demo-reset" {
         # Back up outputs/itc.db + audit checkpoint to outputs/backups/<ts>/, fresh DB + audit chain,
         # empty inputs/judge_a and inputs/judge_b, restart the viewer and the MCP server (both hold the DB
@@ -171,10 +268,13 @@ switch ($Target) {
         if ($BudgetUsd -gt 0) { $argv += @("--budget-usd", "$BudgetUsd") }
         if ($Rest.Count -gt 0) { $argv += $Rest }
         Push-Location $Root
+        # The suite's MCP server logs on stderr; under PS 5.1 a redirected stderr line is a
+        # terminating NativeCommandError when ErrorActionPreference is Stop. The exit code decides.
+        $ErrorActionPreference = "Continue"
         try {
             & $Py @argv
             exit $LASTEXITCODE
-        } finally { Pop-Location }
+        } finally { $ErrorActionPreference = "Stop"; Pop-Location }
     }
     "heldout" {
         $argv = @("scripts\run_heldout.py", "--count", "$N")
@@ -205,6 +305,13 @@ switch ($Target) {
         Push-Location $Root
         try {
             & $Py scripts\qa_local.py @Rest
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
+    }
+    "redteam" {
+        Push-Location $Root
+        try {
+            & $Py -m qa.redteam @Rest
             exit $LASTEXITCODE
         } finally { Pop-Location }
     }

@@ -116,6 +116,11 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
     parser.add_argument(
         "--require-clean-git", action="store_true", help="fail if git tree is dirty even in --local mode"
     )
+    parser.add_argument(
+        "--keep-state",
+        action="store_true",
+        help="mid-demo restart (make.ps1 demo-start -NoReset): report 'Demo DB clean' and 'inputs/ empty' as SKIP",
+    )
     args = parser.parse_args(argv)
 
     local_mode = args.local
@@ -367,7 +372,9 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
     )
 
     # 6. Local DB clean
-    if not db_path.exists():
+    if args.keep_state:
+        _add(results, "Demo DB clean", "SKIP", "state kept on purpose (--keep-state); not checked")
+    elif not db_path.exists():
         _add(results, "Demo DB clean", "FAIL", f"no db at {db_path.name}: run .\\make.ps1 demo-reset")
     else:
         try:
@@ -391,7 +398,7 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
     _add(
         results,
         "inputs/ empty",
-        "PASS" if inputs_ok else "FAIL",
+        "SKIP" if args.keep_state else "PASS" if inputs_ok else "FAIL",
         ", ".join(f"{k}={'missing' if n < 0 else f'{n} entries'}" for k, n in lane_state.items())
         + (f"; loose files: {loose}" if loose else "; 0 loose files"),
     )

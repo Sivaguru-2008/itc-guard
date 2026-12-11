@@ -80,14 +80,15 @@ Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and
 ## Before a demo
 
 ```powershell
-.\make.ps1 demo-reset
-.\make.ps1 preflight
+.\make.ps1 demo-start
 ```
 
-`demo-reset` backs up `outputs/itc.db` and its audit checkpoint to `outputs/backups/<ts>/`, starts an empty
-DB with a fresh audit chain, empties `inputs/judge_a` and `inputs/judge_b`, restarts the MCP server, and restarts the read-only viewer
-(`http://localhost:8501`, "ITC Guard — back office"). `preflight` must print only `PASS`: it fails if the
-running TrueForge is not the pinned version, or if any execution, outbox row, ledger row or judge input remains.
+One command, idempotent, ending in `READY`: it starts the pinned TrueForge, the MCP server and the judge view
+(`http://127.0.0.1:8501`) if they are not running (it never stops a program that is not ours), backs up and
+resets the demo state, runs `preflight` (which must print only `PASS`), and opens the judge view plus one
+TrueForge chat per case. The live demo is then three steps per case: pick the judges' two files in the judge
+view, paste the standard instruction it shows into that case's TrueForge chat, and approve, reject or answer
+TrueForge's own cards. See [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
 ## For judges: rubric & verification
 

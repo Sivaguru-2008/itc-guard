@@ -15,6 +15,7 @@ mismatch between the two or any missing/corrupted checkpoint is detected and rep
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -174,7 +175,7 @@ def verify_chain(
         return False, 0, f"FAIL: database not found at {db_path}"
 
     uri = f"{db_path.resolve().as_uri()}?mode=ro"
-    with sqlite3.connect(uri, uri=True) as conn:
+    with contextlib.closing(sqlite3.connect(uri, uri=True)) as conn:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "audit" not in tables:
             if cp_path.exists():
