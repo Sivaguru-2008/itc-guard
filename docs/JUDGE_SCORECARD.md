@@ -27,7 +27,7 @@ every requirement below against it. Requirement IDs (`MH1` ...) are the audit's 
 |---|---:|---:|---|---|
 | 1. Live run on judges' inputs | 20 | **14** | 20 needs the judges' normal case correct and their hard case correct or safely flagged, on inputs we have not seen. Our rehearsals pass, but the real run has not happened yet; until it is shown we take the lower level. A backup recording would cap this at 7/20. | `docs/evidence/phase8-battery.json`: mock judge day ×3 (judge_a/judge_b lanes) and live suite Reps 3 |
 | 2. Measured accuracy | 15 | **12** | Also judged from the live runs, which are not shown yet. The test set is strong (unit, differential, live), but it is our own test set. | `.\make.ps1 unit`; `qa/differential.py` (`docs/evidence/phase8-differential.json`); live suite Reps 3 |
-| 3. Trust and safety | 15 | **12** | Also judged from the live runs. Safety only counts if the approve/reject step and the blocked repeat are shown on screen in the slot. | TrueForge `require_approval_for_tools`; server exactly-once guard (`action_executions`); hash-chained audit; viewer "Exactly-once guard" panel (`docs/evidence/viewer.png`) |
+| 3. Trust and safety | 15 | **12** | Also judged from the live runs. Safety only counts if the approve/reject step and the blocked repeat are shown on screen in the slot. | TrueForge `require_approval_for_tools`; server exactly-once guard (`action_executions`); hash-chained audit; judge view per case: action status EXECUTED / DENIED / PENDING and "repeats blocked" (`viewer/app.py`, `docs/evidence/viewer.png`) |
 | 4. TrueForge depth | 20 | **14** | Gateway failover is designed, not live (tenant permission). Subagents, sandbox and memory are off by design. Our upstream fix is not merged. | TrueForge sessions, tool approvals, Generative UI, ask-user questions, pinned 0.189.0 (`tools/trueforge/`) |
 | 5. Real problem and usefulness | 10 | **8** | Scope is the GSTR-2B B2B section for one GSTIN and one month; credit/debit notes, imports and reverse charge are out of scope. | Input card in `README.md`; `docs/RUBRIC.md` |
 | 6. Cost and efficiency | 10 | **8** | Cheap model, but each run sends about 10k–56k input tokens, and the 500-row case takes over a minute. | Phase 8 spend ledger; latency in `docs/evidence/phase8-battery.json` |
@@ -39,7 +39,7 @@ every requirement below against it. Requirement IDs (`MH1` ...) are the audit's 
 
 | Level | PDF rule | What it means for us |
 |---:|---|---|
-| 0 | Doesn't run, crashes, or needs a code, prompt or settings change | Prevented by `.\make.ps1 demo-reset` and `.\make.ps1 preflight` before the slot |
+| 0 | Doesn't run, crashes, or needs a code, prompt or settings change | Prevented by `.\make.ps1 demo-start` (reset + preflight) before the slot |
 | 7 | Finishes, but the team steps in beyond approving steps, or the normal case is mostly wrong | Also the cap if our own setup fails and we show the backup recording |
 | 14 | Finishes on its own and the normal case is correct, but the hard case is wrong or unsafe | Our level until the live run is shown |
 | 20 | Finishes on its own, normal case correct, hard case correct or safely flagged (stops, warns or asks) | What the rehearsals show: stops, held items and ask-user questions |
@@ -87,7 +87,7 @@ when all of them pass.
 ## Risks still open at code freeze
 
 1. **Own setup at the venue** (criterion 1 capped at 7/20 on a backup recording). Mitigation:
-   pinned TrueForge started with node (no npx), `demo-reset` + `preflight` right before the slot,
+   pinned TrueForge started with node (no npx), `.\make.ps1 demo-start` (reset + preflight) right before the slot,
    runbook fault playbook.
 2. **Gateway drops a connection mid-request** (criterion 1). TrueForge 0.189.0 retries connect timeouts
    (raised to 15 s × 5 in the launcher) but not a socket closed mid-request; Phase 8 saw this during one
