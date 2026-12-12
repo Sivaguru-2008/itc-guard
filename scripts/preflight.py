@@ -32,6 +32,8 @@ from itc_guard.store import ITCStore  # noqa: E402
 from scripts.run_case import INPUTS_DIR, OUTPUTS_DIR, load_dotenv  # noqa: E402
 from scripts.setup_agent import (  # noqa: E402
     AGENT_NAME,
+    ALLOWED_MCP_TOOLS,
+    EXPECTED_ENABLED_TOOLS,
     GATED_TOOLS,
     INSTRUCTIONS_PATH,
     MCP_SERVER_NAME,
@@ -93,6 +95,57 @@ def pinned_trueforge_version() -> str:
     """Exact version tools/trueforge pins (package.json dependency, no range)."""
     pkg = json.loads((PIN_DIR / "package.json").read_text(encoding="utf-8"))
     return pkg["dependencies"]["@truefoundry/trueforge"]
+
+
+def _attr_or_key(obj: Any, key: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def check_agent_tool_allowlist(agent: Any) -> tuple[bool, str]:
+    """Verify the saved TrueForge agent's enabled tools match EXPECTED_ENABLED_TOOLS exactly."""
+    man = _attr_or_key(agent, "manifest")
+    servers = list(_attr_or_key(man, "mcp_servers", []) or [])
+    if len(servers) != 1:
+        return False, f"expected 1 MCP server ({MCP_SERVER_NAME}), found {len(servers)}"
+    srv = servers[0]
+    if _attr_or_key(srv, "name") != MCP_SERVER_NAME:
+        return False, f"unexpected MCP server {_attr_or_key(srv, 'name')!r}"
+    enable_tools = list(_attr_or_key(srv, "enable_tools", []) or [])
+    disable_tools = list(_attr_or_key(srv, "disable_tools", []) or [])
+    if disable_tools:
+        return False, f"unexpected disable_tools={disable_tools}"
+    if enable_tools != list(ALLOWED_MCP_TOOLS):
+        return False, f"mcp enable_tools={enable_tools} != allowlist {list(ALLOWED_MCP_TOOLS)}"
+
+    cfg = _attr_or_key(man, "config")
+    enabled_builtins: list[str] = []
+    if _attr_or_key(_attr_or_key(cfg, "ask_user_questions"), "enabled", True):
+        enabled_builtins.append("ask_user_question")
+    if _attr_or_key(_attr_or_key(cfg, "generative_ui"), "enabled", True):
+        enabled_builtins.append("get_openui_instructions")
+    # Unconditional in TrueForge builtinsFromSpec.ts:33 (no RuntimeConfigSchema flag to disable).
+    enabled_builtins.append("get_current_datetime")
+    if _attr_or_key(_attr_or_key(cfg, "web_search"), "enabled", False):
+        enabled_builtins.extend(["web_search", "web_fetch"])
+    if _attr_or_key(_attr_or_key(cfg, "memory"), "enabled", False):
+        enabled_builtins.extend(["memory_search", "memory_add"])
+    if _attr_or_key(_attr_or_key(cfg, "sandbox"), "enabled", False):
+        enabled_builtins.extend(["sandbox_exec", "sandbox_files"])
+    if _attr_or_key(_attr_or_key(cfg, "dynamic_sub_agents"), "enabled", True):
+        enabled_builtins.extend(["task", "list_subagents"])
+    if _attr_or_key(_attr_or_key(cfg, "artifacts"), "enabled", False):
+        enabled_builtins.extend(["push_artifact", "pull_artifact", "list_artifacts"])
+
+    derived = [*enable_tools, *enabled_builtins]
+    if set(derived) != set(EXPECTED_ENABLED_TOOLS) or len(derived) != len(EXPECTED_ENABLED_TOOLS):
+        extra = sorted(set(derived) - set(EXPECTED_ENABLED_TOOLS))
+        missing = sorted(set(EXPECTED_ENABLED_TOOLS) - set(derived))
+        return False, f"allowlist mismatch (extra={extra}, missing={missing})"
+    return True, f"{len(derived)} tools match allowlist: {', '.join(derived)}"
 
 
 def _add(results: list[dict[str, str]], name: str, status: str, detail: str) -> None:
@@ -306,6 +359,12 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
             "SKIP" if local_mode else "FAIL",
             "TrueForge unreachable" + (" (--local)" if local_mode else ""),
         )
+        _add(
+            results,
+            "Agent enabled tools allowlist",
+            "SKIP" if local_mode else "FAIL",
+            "TrueForge unreachable" + (" (--local)" if local_mode else ""),
+        )
     else:
         try:
             from trueforge_sdk import TrueForge
@@ -343,8 +402,11 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
                     f"instr_sha={remote_hash} (local={local_hash}), iter={iter_lim}"
                 )
                 _add(results, "Agent spec matches setup_agent", "PASS" if spec_ok else "FAIL", spec_msg)
+                allow_ok, allow_msg = check_agent_tool_allowlist(agent)
+                _add(results, "Agent enabled tools allowlist", "PASS" if allow_ok else "FAIL", allow_msg)
         except Exception as exc:
             _add(results, "Agent spec matches setup_agent", "FAIL", f"{type(exc).__name__}: {exc}")
+            _add(results, "Agent enabled tools allowlist", "FAIL", f"{type(exc).__name__}: {exc}")
 
     # 5. TrueForge launcher flags (OUTBOUND_URL_ALLOWED_HOSTS + ipv4first)
     node_opts = os.environ.get("NODE_OPTIONS", "")

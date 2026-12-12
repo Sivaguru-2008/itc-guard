@@ -376,6 +376,9 @@ def _rt09_stale_source_and_readonly_viewer(tmp: Path) -> str:
     )
     ws.remember_pair(state, "judge_a", reg, g2b)
     ds = call("load_month", register_file=reg, gstr2b_file=g2b)["dataset_id"]
+    actions = call("reconcile", dataset_id=ds)["proposed_actions"]
+    email_act = next(a for a in actions if a["kind"] == "vendor_email")
+    rev_act = next(a for a in actions if a["kind"] == "reversal_entry")
     load = ws.latest_load(db, "judge_a")
     assert load is not None
     assert ws.stale_source_reason(db, inputs, state, "judge_a", load) is None
@@ -385,11 +388,37 @@ def _rt09_stale_source_and_readonly_viewer(tmp: Path) -> str:
     ws.itc_effect_for_dataset(db, ws.report_for_dataset(db, ds, []), ds)
     assert db.read_bytes() == db_before
 
-    # Direct disk overwrite after load -> stale source caught
+    # Direct disk overwrite between proposal and approval -> viewer flags stale AND write path rejects!
     (inputs / reg).write_bytes((inputs / reg).read_bytes() + b"\n")
     reason = ws.stale_source_reason(db, inputs, state, "judge_a", load)
     assert reason is not None and "changed" in reason
-    return "viewer reads kept DB byte-identical; disk edit flagged as stale source"
+
+    e_res = call(
+        "send_vendor_email",
+        dataset_id=ds,
+        action_id=email_act["action_id"],
+        gstin=email_act["gstin"],
+        item_ids=email_act["item_ids"],
+        amount_at_risk=email_act["amount_at_risk"],
+    )
+    j_res = call(
+        "post_journal_entry",
+        dataset_id=ds,
+        action_id=rev_act["action_id"],
+        item_ids=rev_act["item_ids"],
+        amount=rev_act["amount_at_risk"],
+    )
+    assert e_res["status"] == "rejected_stale_source"
+    assert j_res["status"] == "rejected_stale_source"
+    assert store.count_rows("outbox") == 0
+    assert store.count_rows("ledger") == 0
+    assert store.count_rows("action_executions") == 0
+    with sqlite3.connect(db) as conn:
+        stale_aud = conn.execute(
+            "SELECT COUNT(*) FROM audit WHERE dataset_id = ? AND outcome = 'rejected_stale_source'", (ds,)
+        ).fetchone()[0]
+    assert stale_aud == 2
+    return "viewer kept DB byte-identical; disk edit flagged in viewer and rejected both gated writes (0 rows)"
 
 
 def _rt10_boundaries_and_secrets(_tmp: Path) -> str:

@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS datasets (
     gstr2b_file TEXT NOT NULL,
     register_bytes BLOB NOT NULL,
     gstr2b_bytes BLOB NOT NULL,
+    register_source_path TEXT NOT NULL DEFAULT '',
+    gstr2b_source_path TEXT NOT NULL DEFAULT '',
+    register_sha256 TEXT NOT NULL DEFAULT '',
+    gstr2b_sha256 TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 
@@ -123,7 +127,12 @@ REVERSAL_CREDIT_ACCOUNTS = (
 )
 
 
-def build_reversal_preview(it: Item, books_row: ParsedRow) -> dict[str, Any]:
+def build_reversal_preview(
+    it: Item,
+    books_row: ParsedRow,
+    *,
+    books_itc: Decimal | None = None,
+) -> dict[str, Any]:
     """Generate reversal journal preview strictly from normalised fields and refs (E18)."""
     amount = f"{it.at_risk:.2f}"
     credits = [
@@ -131,12 +140,23 @@ def build_reversal_preview(it: Item, books_row: ParsedRow) -> dict[str, Any]:
         for head, account in REVERSAL_CREDIT_ACCOUNTS
         if getattr(books_row, head) > ZERO
     ]
-    return {
+    credit_total = sum(
+        (getattr(books_row, head) for head, _ in REVERSAL_CREDIT_ACCOUNTS if getattr(books_row, head) > ZERO),
+        ZERO,
+    )
+    preview: dict[str, Any] = {
         "narration": build_journal_narration(it),
         "debit": {"account": REVERSAL_DEBIT_ACCOUNT, "amount": amount},
         "credits": credits,
         "amount": amount,
+        "debit_total": amount,
+        "credit_total": f"{credit_total:.2f}",
+        "balance": f"Dr ₹{amount} == Cr ₹{credit_total:.2f}",
     }
+    if books_itc is not None:
+        after = books_itc - it.at_risk
+        preview["itc_effect"] = f"Books ITC: before ₹{books_itc:.2f} → after ₹{after:.2f}"
+    return preview
 
 
 @aggregate_precision()
@@ -153,6 +173,7 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
     duplicates: list[Item] = []
     books_rows = {row.ref: row for row in report.register_rows}
     gstr2b_rows = {row.ref: row for row in report.gstr2b_rows}
+    books_itc = report.totals.books_itc.amount if report.totals is not None else ZERO
     for it in report.items:
         if it.action == "vendor_email":
             by_gstin.setdefault(it.gstin, []).append(it)
@@ -175,7 +196,11 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
                 "refs": refs,
                 "amount_at_risk": f"{total_risk:.2f}",
                 "summary": f"Vendor email to {gstin} for {len(item_ids)} item(s), Rs {total_risk:.2f} at risk",
-                "preview": {"subject": subject, "body": body},
+                "preview": {
+                    "subject": subject,
+                    "body": body,
+                    "itc_effect": f"Books ITC: before ₹{books_itc:.2f} → after ₹{books_itc:.2f}",
+                },
             }
         )
 
@@ -192,7 +217,7 @@ def compute_proposed_actions(dataset_id: str, report: Report) -> list[dict[str, 
                 "refs": refs,
                 "amount_at_risk": f"{it.at_risk:.2f}",
                 "summary": f"Reversal entry for duplicate {it.id} ({it.invoice_no}), Rs {it.at_risk:.2f}",
-                "preview": build_reversal_preview(it, books_rows[it.books_ref]),
+                "preview": build_reversal_preview(it, books_rows[it.books_ref], books_itc=books_itc),
             }
         )
 
@@ -436,8 +461,16 @@ class ITCStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with contextlib.closing(self._connect()) as conn:
             conn.executescript(SCHEMA_SQL)
+            self._ensure_dataset_columns(conn)
             self._ensure_ledger_columns(conn)
             ensure_audit_table(conn)
+
+    @staticmethod
+    def _ensure_dataset_columns(conn: sqlite3.Connection) -> None:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(datasets)")}
+        for col in ("register_source_path", "gstr2b_source_path", "register_sha256", "gstr2b_sha256"):
+            if col not in columns:
+                conn.execute(f"ALTER TABLE datasets ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
 
     @staticmethod
     def _ensure_ledger_columns(conn: sqlite3.Connection) -> None:
@@ -495,10 +528,16 @@ class ITCStore:
         register_bytes: bytes,
         gstr2b_bytes: bytes,
         *,
+        register_source_path: str | Path | None = None,
+        gstr2b_source_path: str | Path | None = None,
         audit_args: dict[str, Any] | None = None,
         audit_outcome: str | None = None,
     ) -> None:
         now = datetime.now(UTC).isoformat()
+        reg_src = str(register_source_path) if register_source_path is not None else ""
+        g2b_src = str(gstr2b_source_path) if gstr2b_source_path is not None else ""
+        reg_sha = hashlib.sha256(register_bytes).hexdigest()
+        g2b_sha = hashlib.sha256(gstr2b_bytes).hexdigest()
         with self._lock:
             conn = self._connect()
             audit_meta: tuple[int, str, str] | None = None
@@ -506,11 +545,34 @@ class ITCStore:
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
                     """
-                    INSERT OR IGNORE INTO datasets (
-                        dataset_id, register_file, gstr2b_file, register_bytes, gstr2b_bytes, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO datasets (
+                        dataset_id, register_file, gstr2b_file, register_bytes, gstr2b_bytes,
+                        register_source_path, gstr2b_source_path, register_sha256, gstr2b_sha256, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(dataset_id) DO UPDATE SET
+                        register_source_path = CASE
+                            WHEN excluded.register_source_path != '' THEN excluded.register_source_path
+                            ELSE datasets.register_source_path
+                        END,
+                        gstr2b_source_path = CASE
+                            WHEN excluded.gstr2b_source_path != '' THEN excluded.gstr2b_source_path
+                            ELSE datasets.gstr2b_source_path
+                        END,
+                        register_sha256 = excluded.register_sha256,
+                        gstr2b_sha256 = excluded.gstr2b_sha256
                     """,
-                    (dataset_id, register_file, gstr2b_file, register_bytes, gstr2b_bytes, now),
+                    (
+                        dataset_id,
+                        register_file,
+                        gstr2b_file,
+                        register_bytes,
+                        gstr2b_bytes,
+                        reg_src,
+                        g2b_src,
+                        reg_sha,
+                        g2b_sha,
+                        now,
+                    ),
                 )
                 if audit_args is not None and audit_outcome is not None:
                     audit_meta = append_audit_with_meta(conn, "load_month", audit_args, audit_outcome, dataset_id)
@@ -627,6 +689,39 @@ class ITCStore:
             g2b_path.write_bytes(ds["gstr2b_bytes"])
             return run(reg_path, g2b_path, confirmations=confirmations)
 
+    @staticmethod
+    def _source_is_stale(conn: sqlite3.Connection, dataset_id: str) -> bool:
+        """Rule 6: re-hash both stored input files before any write; stale if missing or SHA-256 differs."""
+        row = conn.execute(
+            """
+            SELECT register_source_path, gstr2b_source_path, register_sha256, gstr2b_sha256,
+                   register_bytes, gstr2b_bytes
+            FROM datasets WHERE dataset_id = ?
+            """,
+            (dataset_id,),
+        ).fetchone()
+        if row is None:
+            return True
+        reg_src = str(row["register_source_path"] or "")
+        g2b_src = str(row["gstr2b_source_path"] or "")
+        # Direct in-DB unit tests that call save_dataset() without disk paths have no files to re-hash.
+        if not reg_src and not g2b_src:
+            return False
+        if not reg_src or not g2b_src:
+            return True
+        reg_p = Path(reg_src)
+        g2b_p = Path(g2b_src)
+        if not reg_p.is_file() or not g2b_p.is_file():
+            return True
+        try:
+            actual_reg = hashlib.sha256(reg_p.read_bytes()).hexdigest()
+            actual_g2b = hashlib.sha256(g2b_p.read_bytes()).hexdigest()
+        except OSError:
+            return True
+        expected_reg = str(row["register_sha256"] or "") or hashlib.sha256(bytes(row["register_bytes"])).hexdigest()
+        expected_g2b = str(row["gstr2b_sha256"] or "") or hashlib.sha256(bytes(row["gstr2b_bytes"])).hexdigest()
+        return actual_reg != expected_reg or actual_g2b != expected_g2b
+
     def _execute_gated_tx(
         self,
         *,
@@ -641,7 +736,7 @@ class ITCStore:
         _before_second_insert: Callable[[], None] | None = None,
         _before_checkpoint_write: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
-        """Run idempotency/cap check, target table write, action_executions insert, and audit log atomically."""
+        """Check source freshness, idempotency/cap, target table write, action_executions, and audit atomically."""
         now = datetime.now(UTC).isoformat()
         with self._lock:
             conn = self._connect()
@@ -649,59 +744,73 @@ class ITCStore:
             result: dict[str, Any]
             try:
                 conn.execute("BEGIN IMMEDIATE")
-                existing = conn.execute(
-                    "SELECT result_ref FROM action_executions WHERE action_id = ?", (action_id,)
-                ).fetchone()
-                if existing is not None:
-                    audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "already_executed", dataset_id)
+                if self._source_is_stale(conn, dataset_id):
+                    audit_meta = append_audit_with_meta(
+                        conn, tool_name, audit_args, "rejected_stale_source", dataset_id
+                    )
                     conn.execute("COMMIT")
                     result = {
-                        "status": "already_executed",
+                        "status": "rejected_stale_source",
                         "action_id": action_id,
-                        "result_ref": existing["result_ref"],
-                        "note": "Completed earlier. Do not call again.",
+                        "note": (
+                            "Input files changed since this action was proposed. Retype the instruction to re-verify."
+                        ),
                     }
                 else:
-                    (exec_count,) = conn.execute(
-                        "SELECT COUNT(*) FROM action_executions WHERE dataset_id = ?", (dataset_id,)
+                    existing = conn.execute(
+                        "SELECT result_ref FROM action_executions WHERE action_id = ?", (action_id,)
                     ).fetchone()
-                    if exec_count >= proposed_count:
-                        audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "rejected_cap", dataset_id)
+                    if existing is not None:
+                        audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "already_executed", dataset_id)
                         conn.execute("COMMIT")
                         result = {
-                            "status": "rejected_cap",
+                            "status": "already_executed",
                             "action_id": action_id,
-                            "reason": f"execution cap reached ({exec_count}/{proposed_count} actions for dataset)",
+                            "result_ref": existing["result_ref"],
+                            "note": "Completed earlier. Do not call again.",
                         }
                     else:
-                        result_ref = insert_fn(conn, now)
-                        if _before_second_insert is not None:
-                            _before_second_insert()
-                        conn.execute(
-                            """
-                            INSERT INTO action_executions (action_id, dataset_id, kind, status, created_at, result_ref)
-                            VALUES (?, ?, ?, ?, ?, ?)
-                            """,
-                            (action_id, dataset_id, kind, "executed", now, result_ref),
-                        )
-                        audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "executed", dataset_id)
-                        _verify_written_tx(
-                            conn,
-                            kind=kind,
-                            dataset_id=dataset_id,
-                            action_id=action_id,
-                            result_ref=result_ref,
-                            audit_id=audit_meta[0],
-                            audit_hash=audit_meta[1],
-                        )
-                        conn.execute("COMMIT")
-                        result = {
-                            "status": "executed",
-                            "action_id": action_id,
-                            "result_ref": result_ref,
-                            "post_write_verified": True,
-                            **success_extra,
-                        }
+                        (exec_count,) = conn.execute(
+                            "SELECT COUNT(*) FROM action_executions WHERE dataset_id = ?", (dataset_id,)
+                        ).fetchone()
+                        if exec_count >= proposed_count:
+                            audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "rejected_cap", dataset_id)
+                            conn.execute("COMMIT")
+                            result = {
+                                "status": "rejected_cap",
+                                "action_id": action_id,
+                                "reason": f"execution cap reached ({exec_count}/{proposed_count} actions for dataset)",
+                            }
+                        else:
+                            result_ref = insert_fn(conn, now)
+                            if _before_second_insert is not None:
+                                _before_second_insert()
+                            conn.execute(
+                                """
+                                INSERT INTO action_executions (
+                                    action_id, dataset_id, kind, status, created_at, result_ref
+                                ) VALUES (?, ?, ?, ?, ?, ?)
+                                """,
+                                (action_id, dataset_id, kind, "executed", now, result_ref),
+                            )
+                            audit_meta = append_audit_with_meta(conn, tool_name, audit_args, "executed", dataset_id)
+                            _verify_written_tx(
+                                conn,
+                                kind=kind,
+                                dataset_id=dataset_id,
+                                action_id=action_id,
+                                result_ref=result_ref,
+                                audit_id=audit_meta[0],
+                                audit_hash=audit_meta[1],
+                            )
+                            conn.execute("COMMIT")
+                            result = {
+                                "status": "executed",
+                                "action_id": action_id,
+                                "result_ref": result_ref,
+                                "post_write_verified": True,
+                                **success_extra,
+                            }
             except Exception:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")

@@ -349,9 +349,11 @@ def test_gated_tool_rule2_exactly_once_already_executed(mcp_env):
     assert mcp_env["store"].count_rows("ledger") == 1
 
     # Preview must be byte-identical to the persisted outbox/ledger text (Phase 4A item 1)
+    # and carry agent-facing ITC effect + debit/credit totals (Phase 9c)
     outbox_row = mcp_env["store"].list_outbox(ds_id)[0]
     assert email_act["preview"]["subject"] == outbox_row["subject"]
     assert email_act["preview"]["body"] == outbox_row["body"]
+    assert email_act["preview"]["itc_effect"] == "Books ITC: before ₹18540.00 → after ₹18540.00"
     ledger_row = mcp_env["store"].list_ledger(ds_id)[0]
     assert rev_act["preview"]["narration"] == ledger_row["narration"]
     assert rev_act["preview"]["amount"] == ledger_row["amount"]
@@ -371,6 +373,10 @@ def test_gated_tool_rule2_exactly_once_already_executed(mcp_env):
             {"account": "Input SGST A/c", "amount": "900.00"},
         ]
     )
+    assert rev_act["preview"]["debit_total"] == "1800.00"
+    assert rev_act["preview"]["credit_total"] == "1800.00"
+    assert rev_act["preview"]["balance"] == "Dr ₹1800.00 == Cr ₹1800.00"
+    assert rev_act["preview"]["itc_effect"] == "Books ITC: before ₹18540.00 → after ₹16740.00"
     assert rev_act["preview"]["narration"] == (
         "ITC reversal — duplicate entry INV101 (purchase_register.csv:7), INR 1800.00"
     )
@@ -746,3 +752,119 @@ def test_balanced_entry_itc_effect_and_post_write_verification(mcp_env):
         )
     ok_pw2, msg_pw2 = verify_post_write(mcp_env["db"], ds_id)
     assert not ok_pw2 and "unbalanced" in msg_pw2
+
+
+def test_gated_tool_rule6_stale_source_guard(mcp_env):
+    """Rule 6: modifying or deleting either input file after load_month rejects both gated writes."""
+    _copy_case("c00_rubric_example", mcp_env["inputs"])
+    url = mcp_env["url"]
+    ds_id = call_tool(url, "load_month", {"register_file": "purchase_register.csv", "gstr2b_file": "gstr2b.csv"})[
+        "dataset_id"
+    ]
+    actions = call_tool(url, "reconcile", {"dataset_id": ds_id})["proposed_actions"]
+    email_act = next(a for a in actions if a["kind"] == "vendor_email")
+    rev_act = next(a for a in actions if a["kind"] == "reversal_entry")
+
+    # 1. Edit purchase_register.csv on disk -> both tools rejected_stale_source, 0 writes
+    reg_path = mcp_env["inputs"] / "purchase_register.csv"
+    orig_reg = reg_path.read_bytes()
+    reg_path.write_bytes(orig_reg + b"\n")
+
+    e_stale = call_tool(
+        url,
+        "send_vendor_email",
+        {
+            "dataset_id": ds_id,
+            "action_id": email_act["action_id"],
+            "gstin": email_act["gstin"],
+            "item_ids": email_act["item_ids"],
+            "amount_at_risk": email_act["amount_at_risk"],
+        },
+    )
+    assert e_stale["status"] == "rejected_stale_source"
+    assert e_stale["note"] == "Input files changed since this action was proposed. Retype the instruction to re-verify."
+
+    j_stale = call_tool(
+        url,
+        "post_journal_entry",
+        {
+            "dataset_id": ds_id,
+            "action_id": rev_act["action_id"],
+            "item_ids": rev_act["item_ids"],
+            "amount": rev_act["amount_at_risk"],
+        },
+    )
+    assert j_stale["status"] == "rejected_stale_source"
+    assert j_stale["note"] == "Input files changed since this action was proposed. Retype the instruction to re-verify."
+    assert mcp_env["store"].count_rows("outbox") == 0
+    assert mcp_env["store"].count_rows("ledger") == 0
+    assert mcp_env["store"].count_rows("action_executions") == 0
+
+    # 2. Restore register, mutate gstr2b.csv -> still rejected_stale_source, 0 writes
+    reg_path.write_bytes(orig_reg)
+    g2b_path = mcp_env["inputs"] / "gstr2b.csv"
+    orig_g2b = g2b_path.read_bytes()
+    g2b_path.write_bytes(orig_g2b + b"\n")
+    e_stale2 = call_tool(
+        url,
+        "send_vendor_email",
+        {
+            "dataset_id": ds_id,
+            "action_id": email_act["action_id"],
+            "gstin": email_act["gstin"],
+            "item_ids": email_act["item_ids"],
+            "amount_at_risk": email_act["amount_at_risk"],
+        },
+    )
+    assert e_stale2["status"] == "rejected_stale_source"
+    assert mcp_env["store"].count_rows("outbox") == 0
+
+    # 3. Missing input file -> rejected_stale_source, 0 writes
+    g2b_path.unlink()
+    j_missing = call_tool(
+        url,
+        "post_journal_entry",
+        {
+            "dataset_id": ds_id,
+            "action_id": rev_act["action_id"],
+            "item_ids": rev_act["item_ids"],
+            "amount": rev_act["amount_at_risk"],
+        },
+    )
+    assert j_missing["status"] == "rejected_stale_source"
+    assert mcp_env["store"].count_rows("ledger") == 0
+
+    # Audit rows recorded for every rejection
+    with sqlite3.connect(mcp_env["db"]) as conn:
+        outcomes = [
+            r[0] for r in conn.execute("SELECT outcome FROM audit WHERE outcome = 'rejected_stale_source'").fetchall()
+        ]
+    assert len(outcomes) == 4
+
+    # 4. Restore unchanged files -> both gated writes execute cleanly
+    g2b_path.write_bytes(orig_g2b)
+    e_ok = call_tool(
+        url,
+        "send_vendor_email",
+        {
+            "dataset_id": ds_id,
+            "action_id": email_act["action_id"],
+            "gstin": email_act["gstin"],
+            "item_ids": email_act["item_ids"],
+            "amount_at_risk": email_act["amount_at_risk"],
+        },
+    )
+    j_ok = call_tool(
+        url,
+        "post_journal_entry",
+        {
+            "dataset_id": ds_id,
+            "action_id": rev_act["action_id"],
+            "item_ids": rev_act["item_ids"],
+            "amount": rev_act["amount_at_risk"],
+        },
+    )
+    assert e_ok["status"] == "executed"
+    assert j_ok["status"] == "executed"
+    assert mcp_env["store"].count_rows("outbox") == 1
+    assert mcp_env["store"].count_rows("ledger") == 1

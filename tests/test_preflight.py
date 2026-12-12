@@ -67,6 +67,7 @@ def test_preflight_local_never_leaks_secrets_and_reports_skip_not_pass(tmp_path:
     by_name = {c["name"]: c for c in payload["checks"]}
     assert by_name["Static config & env"]["status"] == "PASS"
     assert by_name["MCP contract (in-process)"]["status"] == "PASS"
+    assert by_name["Agent enabled tools allowlist"]["status"] == "SKIP"
     assert by_name["Launcher node+ipv4first, no npx"]["status"] == "PASS"
     assert by_name["Demo DB clean"]["status"] == "PASS"
     assert by_name["Audit verify OK"]["status"] == "PASS"
@@ -170,13 +171,33 @@ def test_preflight_detects_missing_checkpoint_and_model_drift(tmp_path: Path, mo
             model=SimpleNamespace(name="google-gemini/gemini-3-1-flash-lite-preview"),
             mcp_servers=[
                 SimpleNamespace(
-                    name="itc-guard", require_approval_for_tools=["send_vendor_email", "post_journal_entry"]
+                    name="itc-guard",
+                    enable_tools=[
+                        "load_month",
+                        "reconcile",
+                        "list_actions",
+                        "list_items",
+                        "explain_item",
+                        "export_report",
+                        "send_vendor_email",
+                        "post_journal_entry",
+                    ],
+                    disable_tools=[],
+                    require_approval_for_tools=["send_vendor_email", "post_journal_entry"],
                 )
             ],
             instructions=(Path(__file__).resolve().parent.parent / "agent" / "instructions.md").read_text(
                 encoding="utf-8"
             ),
-            config=SimpleNamespace(iteration_limit=30),
+            config=SimpleNamespace(
+                iteration_limit=30,
+                ask_user_questions=SimpleNamespace(enabled=True),
+                generative_ui=SimpleNamespace(enabled=True),
+                web_search=SimpleNamespace(enabled=False),
+                memory=SimpleNamespace(enabled=False),
+                sandbox=SimpleNamespace(enabled=False),
+                dynamic_sub_agents=SimpleNamespace(enabled=False),
+            ),
         ),
     )
 
@@ -288,3 +309,55 @@ def test_demo_reset_isolated_state_passes_preflight_local(tmp_path: Path, monkey
     assert by_name["Demo DB clean"] == "PASS"
     assert by_name["inputs/ empty"] == "PASS"
     assert by_name["Audit verify OK"] == "PASS"
+
+
+def test_preflight_agent_tool_allowlist_pass_and_fail():
+    from scripts.setup_agent import ALLOWED_MCP_TOOLS
+
+    ok_agent = SimpleNamespace(
+        manifest=SimpleNamespace(
+            mcp_servers=[
+                SimpleNamespace(
+                    name="itc-guard",
+                    enable_tools=list(ALLOWED_MCP_TOOLS),
+                    disable_tools=[],
+                )
+            ],
+            config=SimpleNamespace(
+                ask_user_questions=SimpleNamespace(enabled=True),
+                generative_ui=SimpleNamespace(enabled=True),
+                web_search=SimpleNamespace(enabled=False),
+                memory=SimpleNamespace(enabled=False),
+                sandbox=SimpleNamespace(enabled=False),
+                dynamic_sub_agents=SimpleNamespace(enabled=False),
+            ),
+        )
+    )
+    ok, msg = preflight.check_agent_tool_allowlist(ok_agent)
+    assert ok and "11 tools match allowlist" in msg
+
+    # Enabling web_search or using @all must FAIL
+    bad_ws = SimpleNamespace(
+        manifest=SimpleNamespace(
+            mcp_servers=ok_agent.manifest.mcp_servers,
+            config=SimpleNamespace(
+                ask_user_questions=SimpleNamespace(enabled=True),
+                generative_ui=SimpleNamespace(enabled=True),
+                web_search=SimpleNamespace(enabled=True),
+                memory=SimpleNamespace(enabled=False),
+                sandbox=SimpleNamespace(enabled=False),
+                dynamic_sub_agents=SimpleNamespace(enabled=False),
+            ),
+        )
+    )
+    ok2, msg2 = preflight.check_agent_tool_allowlist(bad_ws)
+    assert not ok2 and "web_search" in msg2
+
+    bad_all = SimpleNamespace(
+        manifest=SimpleNamespace(
+            mcp_servers=[SimpleNamespace(name="itc-guard", enable_tools=["@all"], disable_tools=[])],
+            config=ok_agent.manifest.config,
+        )
+    )
+    ok3, msg3 = preflight.check_agent_tool_allowlist(bad_all)
+    assert not ok3 and "allowlist" in msg3
