@@ -10,6 +10,27 @@ Posted on `truefoundry/trueforge` from the fork `Sivaguru-2008/trueforge`.
 | Issue comment (ask PR 2) | Posted (after #1643 merged) | https://github.com/truefoundry/trueforge/issues/1642#issuecomment-7591685051 |
 | PR 2 — feature | **Not opened** (held for maintainer approval) | Fork branch: https://github.com/truefoundry/trueforge/compare/main...Sivaguru-2008:trueforge:fix/iteration-limit-per-turn |
 
+## Contribution #2 (2026-12-12)
+
+Posted on `truefoundry/trueforge` from the fork `Sivaguru-2008/trueforge` (branched from upstream `main` `55d0481`).
+
+| Item | Status | Link |
+|------|--------|------|
+| Docs PR — MCP server API registration & MCP sign-in pause note | **Open** (branch `Sivaguru-2008:docs/mcp-servers-api-registration`, commit `c2d7615`) | https://github.com/truefoundry/trueforge/pull/1690 |
+| Issue — `reasoning_content` replayed to OpenAI-compatible providers | **Open** | https://github.com/truefoundry/trueforge/issues/1691 |
+
+### Duplicate check (#2)
+
+- Searched upstream issues and PRs (open + closed) for `reasoning_content`, `reasoning`, `groq`, `openai-compatible`, `VercelAILLM`, `is unsupported`, `mcp-servers.mdx`, `create_or_update`, `mcp server api`, `register mcp`, `Register a server`, and `iteration_limit`.
+- Related items found (not duplicates): `#1347` / PR `#1424` (the inverse: `truefoundry` gateway missing `reasoning_signature` / `thinking_blocks` on Bedrock), `#1385` (Gemini 3 `thought_signature` dropped on `custom` providers), `#1643` / `#1029` (`iteration_limit` docs). No issue or PR covered `reasoning_content` rejection on OpenAI-compatible providers or API MCP-server registration in `docs/mcp-servers.mdx`.
+
+### Local checks (#2)
+
+- `pnpm format:check`: passed (`All matched files use Prettier code style!`; `.prettierignore` excludes `*.mdx`, diff reviewed by hand).
+- `pnpm --filter @truefoundry/trueforge-sdk exec tsc --noEmit --target es2022 --module esnext --moduleResolution bundler -p tsconfig.esm.json`: passed.
+- Python SDK live verification against local TrueForge (`0.189.0`) + ephemeral MCP server: `client.settings.mcp_servers.create_or_update(...)` succeeded twice idempotently (`not_required`) and `client.mcp_servers.list_tools(name=...)` returned `['get_order']` (deleted afterward).
+- Issue repro: verified end-to-end against Groq (`custom` provider, `openai/gpt-oss-120b`, `reasoning_effort: "low"`) on `0.189.0` (`[Model Error] Request failed (400): 'messages.2' : for 'role:assistant' the following must be satisfied[('messages.2' : property 'reasoning_content' is unsupported)]`) and on `origin/main` (`55d0481`) via `toAssistantModelMessage` + `convertToOpenAICompatibleChatMessages` (`reasoning_content` emitted on outbound assistant message).
+
 **Why PR 2 is held.** Upstream `CONTRIBUTING.md` says: "Please only submit pull requests for an issue when you have received approval from a maintainer." Docs clarifications are "always welcome", and non-trivial changes should start with an issue. The lead decided: post the issue and the docs PR first, and once #1643 merged, ask on #1642 whether maintainers want PR 2 opened before creating it.
 
 ## Duplicate check
