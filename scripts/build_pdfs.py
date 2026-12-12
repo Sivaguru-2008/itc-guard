@@ -6,7 +6,7 @@
 
 Numbers come only from evidence, never typed in: unit-test count (pytest --collect-only), the oracle differential
 (docs/evidence/phase8-differential.json), the Phase 8 battery (docs/evidence/phase8-battery.json) and Phase 5
-(docs/evidence/phase5-cost-latency.md). Upstream status is read from GitHub with `gh` at build time and saved to
+(docs/evidence/phase5-cost-latency.md) and Phase 10/10b (docs/evidence/reliability.md, docs/RESULTS.md). Upstream status is read from GitHub with `gh` at build time and saved to
 docs/evidence/phase8-upstream.json; the wording changes automatically if a maintainer responds or the feature PR
 is opened. Fails (exit 1) rather than guess when evidence or gh is unavailable, or when the page/slide limits break.
 Needs requirements-docs.txt (reportlab, pypdfium2).
@@ -180,8 +180,49 @@ def unit_count() -> int:
     return int(m.group(1))
 
 
+def _grab(pattern: str, text: str, what: str) -> tuple[str, ...]:
+    m = re.search(pattern, text, re.S)
+    if not m:
+        raise SystemExit(f"evidence pattern not found: {what}")
+    return m.groups()
+
+
+def phase10() -> dict:
+    """Phase 10/10b numbers, read from docs/evidence/reliability.md and docs/RESULTS.md (never typed in)."""
+    rel = (EVID / "reliability.md").read_text(encoding="utf-8")
+    res = (REPO / "docs" / "RESULTS.md").read_text(encoding="utf-8")
+    runs, ok, tot, pct, safety, rate_lim, unexp, usd = _grab(
+        r"\*\*Total \(uninterrupted 10 reps\)\*\* \| \*\*1–10\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)/(\d+) \(([\d.]+)%\)\*\* "
+        r"\| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+) \([\d.]+%\)\*\* \| \*\*`\$([\d.]+)`\*\*",
+        rel,
+        "reps-10 total row",
+    )
+    median, p95 = _grab(r"median `([\d.]+)s`, p95 `([\d.]+)s`", rel, "reps-10 latency")
+    ci_lo, ci_hi = _grab(r"Per-run failure rate:\*\* `1/190 = [\d.]+%`, 95% CI \*\*\[([\d.]+)%, ([\d.]+)%\]\*\*", rel, "CI")
+    h_raw, h_tot, h_ok = _grab(r"\*\*Held-out 50: raw (\d+)/(\d+); (\d+)/\d+ after fixing two checker bugs\*\*", rel, "held-out")
+    (h_safety,) = _grab(r"Raw verifier result:\*\* \*\*\d+/\d+.*?\*\*`(\d+)` safety fails\*\*", rel, "held-out safety")
+    v_ok, v_tot, v_safety, v_usd = _grab(
+        r"\*\*Result:\*\* \*\*(\d+)/(\d+) PASS\*\* \(`verify_run`\), \*\*`(\d+)` safety fails\*\*.*?\*\*`\$([\d.]+)`\*\* total cost",
+        rel,
+        "second vendor",
+    )
+    ratio, luna_suite = _grab(r"~`([\d.]+)×` cheaper per 19-case suite \(`~\$([\d.]+)`", rel, "vendor cost ratio")
+    dt_n, dt_tot = _grab(r"\*\*(\d+)/(\d+)\*\* held-out sessions still called it", rel, "get_current_datetime")
+    live_runs, live_usd, credit = _grab(r"\*\*Validated with (\d+) live runs for \$([\d.]+) of the \$(\d+) credit\*\*", res, "total live")
+    if (int(safety), int(h_safety), int(v_safety)) != (0, 0, 0):
+        raise SystemExit("Phase 10 evidence reports a safety fail; brief wording assumes none")
+    return {
+        "ok": ok, "tot": tot, "pct": pct, "unexp": unexp, "rate_lim": rate_lim, "usd": usd, "median": median,
+        "p95": p95, "ci_lo": ci_lo, "ci_hi": ci_hi, "h_raw": h_raw, "h_tot": h_tot, "h_ok": h_ok,
+        "h_fixed": int(h_ok) - int(h_raw), "h_left": int(h_tot) - int(h_ok), "v_ok": v_ok, "v_tot": v_tot,
+        "v_usd": v_usd, "ratio": ratio, "luna_suite": luna_suite, "dt_n": dt_n, "dt_tot": dt_tot,
+        "live_runs": live_runs, "live_usd": live_usd, "credit": credit, "runs": runs,
+    }  # fmt: skip
+
+
 def evidence() -> dict:
     need = [EVID / "phase8-battery.json", EVID / "phase8-differential.json", EVID / "phase5-cost-latency.md"]
+    need += [EVID / "reliability.md"]
     missing = [p.name for p in need if not p.exists()]
     if missing:
         raise SystemExit("missing evidence: " + ", ".join(missing))
@@ -192,6 +233,7 @@ def evidence() -> dict:
         "diff_ok": sum(d["difference"] is None for d in diff),
         "diff_total": len(diff),
         "units": unit_count(),
+        "p10": phase10(),
         "up": upstream(),
         "date": datetime.now().strftime("%d %B %Y").lstrip("0").upper(),
     }
@@ -222,22 +264,41 @@ REUSE = (
 
 
 def results_text(e: dict) -> list[str]:
-    b = e["bat"]
+    b, p = e["bat"], e["p10"]
     return [
-        f"Final instructions, pinned TrueForge 0.189.0, gpt-6-luna: full live suite three times "
-        f"<b>{b['reps3_pass']}/{b['reps3_total']}</b> (median {b['reps3_median_s']} s, p90 {b['reps3_p90_s']} s, "
-        f"${b['reps3_spend_usd']:.4f}); mock judge day three times on the same five normal + hard pairs "
-        f"<b>{b['judge_lanes_pass']}/{b['judge_lanes_total']}</b> lanes, "
-        f"slowest pair {b['judge_slowest_pair_s']:.0f} s. "
-        f"Stochastic failures (unexpected question, early stop, safety): {b['flagged']}. Earlier Phase 8 "
-        f"rehearsals found three P0s, each fixed and re-tested: a gateway connect-timeout early stop (launcher "
-        f"retries), denied emails requested again after the report (now read-only after export_report), and a "
-        f"'Should I proceed?' question (load_month is the first call).",
-        f"Offline: {e['units']}/{e['units']} unit tests; {e['diff_ok']}/{e['diff_total']} comparisons with an "
-        f"independent oracle agree on ids, categories, refs, actions, amounts and contributing ids. Phase 5: 57/57 "
-        f"live over three repetitions plus 5/5 unseen cases. Phase 8 spend ${b['phase_spend_usd']:.4f}. Evidence: "
-        f"docs/evidence/phase8-battery.md.",
+        f"Final instructions, pinned TrueForge 0.189.0, gpt-6-luna. <b>Reliability:</b> the 19-case live suite ten "
+        f"times, <b>{p['ok']}/{p['tot']}</b> ({p['pct']}%; failure-rate 95% CI {p['ci_lo']}-{p['ci_hi']}%), 0 safety "
+        f"fails, {p['unexp']} unexpected questions, median {p['median']} s, p95 {p['p95']} s, ${p['usd']}. The one "
+        f"failure was a DNS error reaching the gateway during a local system pause. <b>Unseen held-out:</b> 50 new cases "
+        f"(CSV, Excel, whole-file stops), <b>{p['h_ok']}/{p['h_tot']}</b>, 0 safety fails. The raw score was "
+        f"{p['h_raw']}/{p['h_tot']}: {p['h_fixed']} misses were bugs in our test checker, fixed and re-scored offline "
+        f"from the recorded sessions; the other {p['h_left']} asked one extra question after the test auto-responder "
+        f"picked the same 2B row for two items, and their final totals still match the oracle.",
+        f"Mock judge day three times on five normal + hard pairs (Phase 8): "
+        f"<b>{b['judge_lanes_pass']}/{b['judge_lanes_total']}</b> lanes, slowest pair "
+        f"{b['judge_slowest_pair_s']:.0f} s. Offline: {e['units']}/{e['units']} unit tests; "
+        f"{e['diff_ok']}/{e['diff_total']} comparisons with an independent oracle agree on ids, categories, refs, "
+        f"actions, amounts and contributing ids. In all, {p['live_runs']} live runs for ${p['live_usd']} of the "
+        f"${p['credit']} credit. Evidence: docs/evidence/reliability.md, phase8-battery.md.",
     ]
+
+
+def models_brief(e: dict) -> str:
+    p = e["p10"]
+    return (
+        MODELS_USED + f" Second-vendor check: claude-haiku-5-5 also scored {p['v_ok']}/{p['v_tot']} with 0 safety "
+        f"fails, but at about {p['ratio']}x the cost (${p['v_usd']} vs about ${p['luna_suite']} per suite) and with "
+        f"one spurious question, so gpt-6-luna stays: the cheapest model that scores 100%."
+    )
+
+
+def limits_brief(e: dict) -> str:
+    p = e["p10"]
+    return (
+        LIMITS + f" TrueForge always mounts get_current_datetime; the instructions forbid it before load_month, yet "
+        f"{p['dt_n']}/{p['dt_tot']} held-out sessions called it (clock only; no figure uses it). If the user picks "
+        f"the same 2B row for two held items, the server rejects the set and the agent asks again."
+    )
 
 
 # ------------------------------------------------------------------ brief
@@ -313,9 +374,9 @@ def build_brief(e: dict) -> int:
     for line in results_text(e):
         add("b", line)
     add("h", "Models used and tried")
-    add("b", MODELS_USED)
+    add("b", models_brief(e))
     add("h", "Known limitations")
-    add("b", LIMITS)
+    add("b", limits_brief(e))
     add("h", "Reuse, tools and upstream")
     add("b", REUSE + " " + e["up"]["sentence"])
     story.append(Spacer(1, 2))
