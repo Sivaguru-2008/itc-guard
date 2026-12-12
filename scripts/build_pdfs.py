@@ -304,9 +304,10 @@ def build_brief(e: dict) -> int:
         "calls eight MCP tools on a streamable HTTP server, asks the user about held probable or ambiguous "
         "matches with ask_user_question, renders KPI cards and a non-matched table with Generative UI, and "
         "requests TrueForge tool approval for each send_vendor_email and post_journal_entry. The server accepts "
-        "only proposed actions, verifies double-entry balance (Dr == Cr) and post-write persistence, executes "
-        "each action id once, and writes every call to a SHA-256 hash-chained audit log with an external "
-        "checkpoint. A read-only judge view checks stale sources, ITC effect, approvals and audit integrity.",
+        "only proposed actions, rejects stale source files on write, verifies double-entry balance (Dr == Cr) and "
+        "post-write persistence, executes each action id once, and writes every call to a SHA-256 hash-chained "
+        "audit log with an external checkpoint. A read-only judge view checks stale sources, ITC effect, approvals "
+        "and audit integrity.",
     )
     add("h", "Test results")
     for line in results_text(e):
@@ -457,9 +458,10 @@ def build_slides(e: dict) -> int:
             "<b>Two gates:</b> TrueForge approval card, then the server: only proposed actions, at most once per "
             "action id, capped per dataset, balanced-entry check (Dr == Cr) and post-write verification inside one "
             "SQLite transaction with the audit row.",
-            "<b>Tamper &amp; stale-source guards:</b> SHA-256 hash chain plus external checkpoint; the judge view "
-            'shows "Audit chain verified: N hash-chained rows" (or red on failure), ITC effect after reversals, and '
-            "blocks stale results when workspace files change.",
+            "<b>Tamper &amp; stale-source guards:</b> SHA-256 hash chain plus external checkpoint; gated writes "
+            'reject changed/missing inputs (0 rows), and the judge view shows "Audit chain verified: N '
+            'hash-chained rows" (or red on failure), ITC effect after reversals, and blocks stale results when '
+            "workspace files change.",
         ],
         40,
         H - 120,

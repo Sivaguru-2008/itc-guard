@@ -196,6 +196,8 @@ def create_server(
             g2b_path.name,
             reg_bytes,
             g2b_bytes,
+            register_source_path=reg_path,
+            gstr2b_source_path=g2b_path,
             audit_args=args,
             audit_outcome="ok",
         )

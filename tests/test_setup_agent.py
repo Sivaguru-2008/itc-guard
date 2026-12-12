@@ -43,7 +43,7 @@ def test_build_agent_manifest_matches_spec():
     assert len(manifest["mcp_servers"]) == 1
     srv = manifest["mcp_servers"][0]
     assert srv["name"] == "itc-guard"
-    assert srv["enable_tools"] == ["@all"]
+    assert srv["enable_tools"] == list(mod.ALLOWED_MCP_TOOLS)
     assert srv["require_approval_for_tools"] == ["send_vendor_email", "post_journal_entry"]
     assert srv["preload"] is True
 
@@ -53,6 +53,7 @@ def test_build_agent_manifest_matches_spec():
     assert cfg["dynamic_sub_agents"] == {"enabled": False}
     assert cfg["sandbox"] == {"enabled": False}
     assert cfg["memory"] == {"enabled": False}
+    assert cfg["web_search"] == {"enabled": False}
     assert cfg["iteration_limit"] == 30
 
 

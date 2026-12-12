@@ -27,9 +27,10 @@ half-up to 2 dp) computes every figure, category, total, and action preview.
   and 2 destructive gated writes (`send_vendor_email`, `post_journal_entry`). All tools return
   compact structured dicts (`structuredContent`), never double-encoded JSON strings.
 - **TrueForge agent (`scripts/setup_agent.py` + `agent/instructions.md`):** Registered idempotently
-  with exact name matching; `require_approval_for_tools = ["send_vendor_email",
-  "post_journal_entry"]`; Generative UI and `ask_user_question` enabled; subagents, sandbox, and
-  memory disabled; `iteration_limit = 30`.
+  with exact name matching; `enable_tools` restricted to the 8 ITC Guard MCP tools;
+  `require_approval_for_tools = ["send_vendor_email", "post_journal_entry"]`; Generative UI and
+  `ask_user_question` enabled; subagents, sandbox, memory, and web search disabled;
+  `iteration_limit = 30`.
 - **Two-layer safety design:**
   1. **TrueForge gate (layer 1):** Pauses before `send_vendor_email` / `post_journal_entry` for
      explicit Allow/Deny, and pauses on `ask_user_question` for `PROBABLE_MATCH` / `AMBIGUOUS_MATCH`.
@@ -37,8 +38,10 @@ half-up to 2 dp) computes every figure, category, total, and action preview.
      `proposed_actions` entry verbatim (`rejected_not_proposed`), (2) execute at most once via
      `action_executions(action_id PK)` (`already_executed`), (3) stay within the per-dataset action
      cap (`rejected_cap`), (4) commit `outbox`/`ledger` + `action_executions` atomically in one
-     SQLite transaction, and (5) generate email/narration text strictly from normalised fields and
-     refs (never CSV free text; prompt injections in `supplier_name` cannot reach the outbox).
+     SQLite transaction, (5) generate email/narration text strictly from normalised fields and
+     refs (never CSV free text; prompt injections in `supplier_name` cannot reach the outbox), and
+     (6) re-hash both stored input files on disk before any write (`rejected_stale_source` if missing
+     or changed, 0 rows written).
 - **Three layers:** *Failover at the gateway, approval in the harness, exactly-once at the tool.*
   - **Gateway:** every LLM call goes TrueForge → custom OpenAI-compatible provider `tfy-gateway` →
     TrueFoundry AI Gateway, which also reports the cost of each response. The failover part is
@@ -54,14 +57,13 @@ half-up to 2 dp) computes every figure, category, total, and action preview.
 
 ## 3. Test results (offline verification)
 
-- **Unit, oracle, adversarial, blind & MCP integration suite (`.\make.ps1 unit`):** **420 passed, 0 failed** (including 19
+- **Unit, oracle, adversarial, blind & MCP integration suite (`.\make.ps1 unit`):** All tests pass (`pytest` count read dynamically by `scripts/build_pdfs.py` and verified in [`docs/CLAIMS.md`](CLAIMS.md); includes 19
   committed cases `c00`–`c17`, independent stdlib financial oracle, generated/adversarial/metamorphic suites, 30 blind held-out MCP E2E datasets, 50 random-seed fuzz tests, 1,000-GSTIN cross-check +
-  single-character corruptions, 500×500 runtime < 1 s, concurrency/recovery/security tests, real-MCP-client server tests, and `setup_agent` unit tests).
+  single-character corruptions, 500×500 runtime < 1 s, concurrency/recovery/security tests, real-MCP-client server tests, and `setup_agent` / `preflight` unit tests).
 - **Dry-run end-to-end suite (`.\make.ps1 test`):** **19/19 PASS**, 0 safety fails.
 - **Unseen held-out suite (`.\make.ps1 heldout -N 5`, seeds 90001–90005):** **5/5 PASS**, 0 safety
   fails (UTF-8, GST portal headers + cess, and cp1252).
-- **Clean-clone README proof:** Cloned to temp directory and ran documented commands verbatim →
-  19/19 PASS.
+- **README setup check:** Static setup command count (≤ 10 commands) is verified by `qa/finale_audit.py`; live end-to-end verification runs through `.\make.ps1 test` and `.\make.ps1 preflight` (a separate clean-clone log is not committed, so the earlier clean-clone bullet was removed).
 - **Mutation checks (Phase 2b new rules):**
 
 | Mutation | Expected | Observed | Status |
@@ -133,4 +135,4 @@ half-up to 2 dp) computes every figure, category, total, and action preview.
   and [Ramkadammmm/FinOps-Agentic-Reconciliation](https://github.com/Ramkadammmm/FinOps-Agentic-Reconciliation).
 - GST reconciliation rules informed by the [India Compliance](https://github.com/resilient-tech/india-compliance)
   documentation (GPL-3.0 — no code copied).
-- AI coding assistants (Claude / Gemini in IDE) were used during the build window for scaffolding, test generation, and QA verification; all calculations and invariants are enforced by deterministic Python and verified by the 420-test suite.
+- AI coding assistants (Claude / Gemini in IDE) were used during the build window for scaffolding, test generation, and QA verification; all calculations and invariants are enforced by deterministic Python and verified by the `.\make.ps1 unit` suite.

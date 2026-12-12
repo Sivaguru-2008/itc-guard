@@ -28,6 +28,28 @@ AGENT_DESCRIPTION = (
 )
 INSTRUCTIONS_PATH = REPO / "agent" / "instructions.md"
 GATED_TOOLS = ["send_vendor_email", "post_journal_entry"]
+ALLOWED_MCP_TOOLS = (
+    "load_month",
+    "reconcile",
+    "list_actions",
+    "list_items",
+    "explain_item",
+    "export_report",
+    "send_vendor_email",
+    "post_journal_entry",
+)
+# Built-in tools verified against TrueForge source (refs/trueforge):
+# - ask_user_question: config.ask_user_questions.enabled=True (agentSpec.ts:172-176; AskUserQuestion.ts:29-73)
+# - get_openui_instructions: config.generative_ui.enabled=True (OpenUI.ts:304-330; builtinsFromSpec.ts:66-68)
+# - get_current_datetime: mounted unconditionally at builtinsFromSpec.ts:33 (CurrentDateTime.ts:8);
+#   RuntimeConfigSchema (agentSpec.ts:202-225) and docs/create-agent/overview.mdx:414-424 have no toggle.
+# - web_search, memory, sandbox, dynamic_sub_agents are all disabled explicitly below.
+EXPECTED_BUILTIN_TOOLS = (
+    "ask_user_question",
+    "get_openui_instructions",
+    "get_current_datetime",
+)
+EXPECTED_ENABLED_TOOLS = (*ALLOWED_MCP_TOOLS, *EXPECTED_BUILTIN_TOOLS)
 
 
 def load_dotenv(path: Path) -> None:
@@ -77,7 +99,7 @@ def build_agent_manifest(model_name: str, instructions: str) -> dict[str, Any]:
         "mcp_servers": [
             {
                 "name": MCP_SERVER_NAME,
-                "enable_tools": ["@all"],
+                "enable_tools": list(ALLOWED_MCP_TOOLS),
                 "require_approval_for_tools": list(GATED_TOOLS),
                 "preload": True,
             }
@@ -88,6 +110,7 @@ def build_agent_manifest(model_name: str, instructions: str) -> dict[str, Any]:
             "dynamic_sub_agents": {"enabled": False},
             "sandbox": {"enabled": False},
             "memory": {"enabled": False},
+            "web_search": {"enabled": False},
             "iteration_limit": 30,
         },
     }
