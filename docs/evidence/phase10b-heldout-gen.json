@@ -1,0 +1,393 @@
+{
+ "_about": "Phase 10b: scripts/gen_case.build_case parameters that rebuild the Phase 10 held-out csv cases h01-h35 (seeds 95001-95035). h01-h33 were recovered by search and each is accepted only because the engine, run on the rebuilt files with that run's final confirmations, reproduces the run's saved outputs/<dataset_id>/report.json exactly. h36-h50 are rebuilt from their recorded edits with qa.excel_cases.inputs(seed=<seed>). Used by qa/rescore_heldout.py.",
+ "h01_seed95001": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 1,
+   "formats": 1,
+   "missingbooks": 1,
+   "norm_collision": 1
+  },
+  "portal_headers": false,
+  "rows": 43,
+  "seed": 95001
+ },
+ "h02_seed95002": {
+  "encoding": "utf-8",
+  "faults": {
+   "formats": 1,
+   "inject": 2,
+   "missing2b": 1,
+   "taxhead": 1
+  },
+  "portal_headers": true,
+  "rows": 51,
+  "seed": 95002
+ },
+ "h03_seed95003": {
+  "encoding": "utf-8",
+  "faults": {
+   "dup": 1,
+   "formats": 2,
+   "inject": 2,
+   "value": 1
+  },
+  "portal_headers": true,
+  "rows": 53,
+  "seed": 95003
+ },
+ "h04_seed95004": {
+  "encoding": "utf-8",
+  "faults": {
+   "formats": 2,
+   "missing2b": 1
+  },
+  "portal_headers": false,
+  "rows": 42,
+  "seed": 95004
+ },
+ "h05_seed95005": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 1,
+   "value": 1
+  },
+  "portal_headers": true,
+  "rows": 56,
+  "seed": 95005
+ },
+ "h06_seed95006": {
+  "encoding": "utf-8",
+  "faults": {
+   "dup": 1,
+   "invalid": 2,
+   "missing2b": 2,
+   "norm_collision": 1
+  },
+  "portal_headers": false,
+  "rows": 41,
+  "seed": 95006
+ },
+ "h07_seed95007": {
+  "encoding": "utf-8",
+  "faults": {
+   "inject": 1,
+   "missingbooks": 2
+  },
+  "portal_headers": false,
+  "rows": 40,
+  "seed": 95007
+ },
+ "h08_seed95008": {
+  "encoding": "cp1252",
+  "faults": {
+   "cp1252_rupee": 2,
+   "formats": 1,
+   "missing2b": 1,
+   "negative": 2,
+   "taxhead": 1
+  },
+  "portal_headers": false,
+  "rows": 61,
+  "seed": 95008
+ },
+ "h09_seed95009": {
+  "encoding": "cp1252",
+  "faults": {
+   "cp1252_rupee": 2,
+   "inject": 2,
+   "missing2b": 2,
+   "typo": 2
+  },
+  "portal_headers": false,
+  "rows": 43,
+  "seed": 95009
+ },
+ "h10_seed95010": {
+  "encoding": "utf-8",
+  "faults": {
+   "invalid": 1,
+   "missing2b": 1,
+   "missingbooks": 1
+  },
+  "portal_headers": false,
+  "rows": 55,
+  "seed": 95010
+ },
+ "h11_seed95011": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 2,
+   "inject": 1
+  },
+  "portal_headers": false,
+  "rows": 40,
+  "seed": 95011
+ },
+ "h12_seed95012": {
+  "encoding": "utf-8",
+  "faults": {
+   "formats": 1,
+   "invalid": 1,
+   "taxhead": 1,
+   "typo": 1
+  },
+  "portal_headers": true,
+  "rows": 65,
+  "seed": 95012
+ },
+ "h13_seed95013": {
+  "encoding": "utf-8",
+  "faults": {
+   "invalid": 1,
+   "missing2b": 1,
+   "negative": 1
+  },
+  "portal_headers": true,
+  "rows": 35,
+  "seed": 95013
+ },
+ "h14_seed95014": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 1,
+   "dup": 1,
+   "value": 1
+  },
+  "portal_headers": false,
+  "rows": 63,
+  "seed": 95014
+ },
+ "h15_seed95015": {
+  "encoding": "cp1252",
+  "faults": {
+   "cp1252_rupee": 1,
+   "inject": 2,
+   "missing2b": 1,
+   "missingbooks": 2,
+   "negative": 2
+  },
+  "portal_headers": false,
+  "rows": 40,
+  "seed": 95015
+ },
+ "h16_seed95016": {
+  "encoding": "utf-8",
+  "faults": {
+   "missingbooks": 1,
+   "taxhead": 2
+  },
+  "portal_headers": false,
+  "rows": 38,
+  "seed": 95016
+ },
+ "h17_seed95017": {
+  "encoding": "utf-8",
+  "faults": {
+   "formats": 1,
+   "inject": 2,
+   "invalid": 2
+  },
+  "portal_headers": true,
+  "rows": 53,
+  "seed": 95017
+ },
+ "h18_seed95018": {
+  "encoding": "utf-8",
+  "faults": {
+   "missingbooks": 1,
+   "norm_collision": 1,
+   "taxhead": 1
+  },
+  "portal_headers": true,
+  "rows": 21,
+  "seed": 95018
+ },
+ "h19_seed95019": {
+  "encoding": "utf-8",
+  "faults": {
+   "formats": 2,
+   "invalid": 1
+  },
+  "portal_headers": true,
+  "rows": 33,
+  "seed": 95019
+ },
+ "h20_seed95020": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 2,
+   "norm_collision": 2,
+   "taxhead": 1,
+   "typo": 1
+  },
+  "portal_headers": false,
+  "rows": 35,
+  "seed": 95020
+ },
+ "h21_seed95021": {
+  "encoding": "utf-8",
+  "faults": {
+   "negative": 2,
+   "taxhead": 1,
+   "typo": 1,
+   "value": 2
+  },
+  "portal_headers": false,
+  "rows": 47,
+  "seed": 95021
+ },
+ "h22_seed95022": {
+  "encoding": "utf-8",
+  "faults": {
+   "dup": 2,
+   "formats": 2,
+   "missingbooks": 1,
+   "typo": 2
+  },
+  "portal_headers": false,
+  "rows": 57,
+  "seed": 95022
+ },
+ "h23_seed95023": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 1,
+   "dup": 1,
+   "norm_collision": 1
+  },
+  "portal_headers": false,
+  "rows": 42,
+  "seed": 95023
+ },
+ "h24_seed95024": {
+  "encoding": "utf-8",
+  "faults": {
+   "norm_collision": 2,
+   "taxhead": 2
+  },
+  "portal_headers": true,
+  "rows": 27,
+  "seed": 95024
+ },
+ "h25_seed95025": {
+  "encoding": "utf-8",
+  "faults": {
+   "invalid": 1,
+   "norm_collision": 1
+  },
+  "portal_headers": false,
+  "rows": 38,
+  "seed": 95025
+ },
+ "h26_seed95026": {
+  "encoding": "cp1252",
+  "faults": {
+   "cp1252_rupee": 2,
+   "formats": 1,
+   "missing2b": 2,
+   "negative": 1
+  },
+  "portal_headers": false,
+  "rows": 50,
+  "seed": 95026
+ },
+ "h27_seed95027": {
+  "encoding": "utf-8",
+  "faults": {
+   "missing2b": 1,
+   "norm_collision": 1,
+   "taxhead": 2
+  },
+  "portal_headers": false,
+  "rows": 54,
+  "seed": 95027
+ },
+ "h28_seed95028": {
+  "encoding": "utf-8",
+  "faults": {
+   "missingbooks": 1,
+   "negative": 2,
+   "taxhead": 2,
+   "typo": 2
+  },
+  "portal_headers": true,
+  "rows": 24,
+  "seed": 95028
+ },
+ "h29_seed95029": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 2,
+   "dup": 2,
+   "missing2b": 2,
+   "taxhead": 1
+  },
+  "portal_headers": false,
+  "rows": 42,
+  "seed": 95029
+ },
+ "h30_seed95030": {
+  "encoding": "utf-8",
+  "faults": {
+   "dup": 2,
+   "invalid": 1,
+   "missingbooks": 2,
+   "typo": 2
+  },
+  "portal_headers": true,
+  "rows": 55,
+  "seed": 95030
+ },
+ "h31_seed95031": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 2,
+   "missing2b": 1
+  },
+  "portal_headers": true,
+  "rows": 33,
+  "seed": 95031
+ },
+ "h32_seed95032": {
+  "encoding": "utf-8",
+  "faults": {
+   "negative": 2,
+   "taxhead": 2,
+   "typo": 2
+  },
+  "portal_headers": true,
+  "rows": 23,
+  "seed": 95032
+ },
+ "h33_seed95033": {
+  "encoding": "utf-8",
+  "faults": {
+   "ambiguous": 1,
+   "dup": 1,
+   "invalid": 1,
+   "missing2b": 2
+  },
+  "portal_headers": true,
+  "rows": 52,
+  "seed": 95033
+ },
+ "h34_seed95034": {
+  "rows": 60,
+  "seed": 95034,
+  "faults": {},
+  "stop": "missing_column",
+  "portal_headers": false,
+  "encoding": "utf-8",
+  "note": "stop case: original row content not recoverable (no dataset was stored); the oracle stop code does not depend on row content, so a fresh build with the same stop reproduces it"
+ },
+ "h35_seed95035": {
+  "rows": 60,
+  "seed": 95035,
+  "faults": {},
+  "stop": "too_many_rows",
+  "portal_headers": false,
+  "encoding": "utf-8",
+  "note": "stop case: original row content not recoverable (no dataset was stored); the oracle stop code does not depend on row content, so a fresh build with the same stop reproduces it"
+ }
+}

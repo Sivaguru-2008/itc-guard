@@ -63,23 +63,7 @@ def _find_pair_files(folder: Path) -> tuple[Path, Path]:
     return books, portal
 
 
-def _apply_confirmations_to_oracle(oracle: dict[str, Any], confs: list[dict[str, str]]) -> dict[str, Any]:
-    if oracle.get("stopped") or not confs:
-        return oracle
-    cmap = {c["item_id"]: c["choice"] for c in confs}
-    claimed_refs = {v for v in cmap.values() if v != "none"}
-    items = []
-    for it in oracle["items"]:
-        it = dict(it)
-        if it["category"] == "MISSING_IN_BOOKS" and it.get("gstr2b_ref") in claimed_refs:
-            continue
-        if it["id"] in cmap and cmap[it["id"]] != "none":
-            bt = it["books_tax"] or ZERO
-            it["itc_supported_by_2b"] = bt
-            it["at_risk"] = ZERO
-            it["action"] = None
-            it["gstr2b_ref"] = cmap[it["id"]]
-        items.append(it)
+def _oracle_totals(items: list[dict[str, Any]]) -> dict[str, Any]:
     totals = {}
     for name, field in (
         ("books_itc", "books_tax"),
@@ -97,11 +81,102 @@ def _apply_confirmations_to_oracle(oracle: dict[str, Any], confs: list[dict[str,
             "amount": sum((r[field] for r in entries), ZERO),
             "item_ids": [r["id"] for r in entries],
         }
+    return totals
+
+
+def _apply_confirmations_to_oracle(oracle: dict[str, Any], confs: list[dict[str, str]]) -> dict[str, Any]:
+    """Apply user confirmations to the independent oracle (AGENTS.md E20 and decisions 13, 22).
+
+    Phase 10b checker fixes:
+    - a confirmed AMBIGUOUS_MATCH takes over the chosen 2B row's gstr2b_tax (the old code deleted that
+      MISSING_IN_BOOKS row without moving its tax, so gstr2b_itc came out short);
+    - "none" turns the item into MISSING_IN_2B / vendor_email, and a rejected PROBABLE_MATCH releases its
+      2B row as MISSING_IN_BOOKS;
+    - one 2B row confirmed for two items is rejected (ValueError), as the server rejects it: the oracle
+      never counts a 2B row twice.
+    """
+    if oracle.get("stopped") or not confs:
+        return oracle
+    cmap = {c["item_id"]: c["choice"] for c in confs}
+    by_id = {it["id"]: it for it in oracle["items"]}
+    claimed: dict[str, str] = {}
+    for iid, choice in cmap.items():
+        it = by_id.get(iid)
+        if it is None or it["category"] not in stochastic.HELD or it["action"] != "ask_user":
+            raise ValueError(f"{iid} is not a held PROBABLE_MATCH / AMBIGUOUS_MATCH item")
+        if choice.lower() == "none":
+            continue
+        if choice.lower() == "confirm" and it["category"] == "PROBABLE_MATCH":
+            choice = cmap[iid] = it["candidate_refs"][0]
+        if choice not in it["candidate_refs"]:
+            raise ValueError(f"{choice!r} is not a candidate of {iid}")
+        if choice in claimed:
+            raise ValueError(f"2B row {choice} already assigned to {claimed[choice]}")
+        claimed[choice] = iid
+    free_2b_tax = {it["gstr2b_ref"]: it["gstr2b_tax"] for it in oracle["items"] if it["category"] == "MISSING_IN_BOOKS"}
+    items = []
+    for it in oracle["items"]:
+        it = dict(it)
+        if it["category"] == "MISSING_IN_BOOKS" and it.get("gstr2b_ref") in claimed:
+            continue
+        choice = cmap.get(it["id"])
+        if choice is None:
+            items.append(it)
+            continue
+        bt = it["books_tax"] or ZERO
+        if choice.lower() == "none":
+            released_ref, released_tax = it["gstr2b_ref"], it["gstr2b_tax"]
+            it.update(
+                category="MISSING_IN_2B",
+                gstr2b_ref=None,
+                gstr2b_tax=None,
+                itc_supported_by_2b=ZERO,
+                at_risk=bt,
+                action="vendor_email",
+                candidate_refs=[],
+            )
+            items.append(it)
+            if released_ref and released_tax is not None:  # rejected PROBABLE_MATCH frees its 2B row
+                items.append(
+                    {
+                        "id": f"2B-{released_ref.rsplit(':', 1)[1]}",
+                        "category": "MISSING_IN_BOOKS",
+                        "books_ref": None,
+                        "gstr2b_ref": released_ref,
+                        "books_tax": None,
+                        "gstr2b_tax": released_tax,
+                        "itc_supported_by_2b": ZERO,
+                        "at_risk": ZERO,
+                        "action": None,
+                        "candidate_refs": [],
+                    }
+                )
+            continue
+        if it["category"] == "AMBIGUOUS_MATCH":
+            it["gstr2b_tax"] = free_2b_tax[choice]
+        it.update(gstr2b_ref=choice, itc_supported_by_2b=bt, at_risk=ZERO, action=None)
+        items.append(it)
+    items.sort(key=lambda x: (not x["id"].startswith("PR"), int(x["id"].split("-")[1])))
     return {
         "items": items,
-        "totals": totals,
+        "totals": _oracle_totals(items),
         "flagged": [r for r in items if r["category"] != "MATCHED"],
     }
+
+
+def _server_stop_code(run_info: dict[str, Any]) -> str | None:
+    """The stop code load_month actually returned (from the recorded tool responses), or None."""
+    for resp in run_info.get("tool_responses", []):
+        content = resp.get("content")
+        if isinstance(content, str):
+            try:
+                content = json.loads(content)
+            except ValueError:
+                continue
+        if isinstance(content, dict) and content.get("status") == "stopped":
+            stop = content.get("stop") or {}
+            return stop.get("code")
+    return None
 
 
 def _extract_numbers(text: str) -> list[Decimal]:
@@ -139,10 +214,14 @@ def _check_on_screen(
             issues.append(f"unexpected ask_user_question: {q.get('question')!r}")
 
     if oracle.get("stopped"):
+        # Phase 10b: compare stop CODES (oracle vs what load_month returned), not prose. The on-screen
+        # message only has to say the run stopped; its wording is the model's.
         code = oracle["code"]
-        low = output_text.lower()
-        if code not in low and "500" not in low and "too many" not in low:
-            issues.append(f"stopped message missing stop reason {code}")
+        got = _server_stop_code(run_info)
+        if got != code:
+            issues.append(f"stop code {got!r} != oracle {code!r}")
+        if "stop" not in output_text.lower():
+            issues.append("stopped case: on-screen message does not say the run stopped")
         if run_info.get("executed_action_ids"):
             issues.append("stopped case executed gated actions")
         return issues

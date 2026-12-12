@@ -7,6 +7,7 @@ import shutil
 import socket
 import threading
 import time
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -307,3 +308,54 @@ def test_phase4_mcp_tool_annotations_match_runtime_behavior(isolated_mcp):
     assert w1["status"] == "executed" and w2["status"] == "already_executed"
     assert _business_snapshot() == snap_after_email
     assert snap_after_email["outbox"] == 1 and snap_after_email["action_executions"] == 1
+
+
+def test_double_assignment_same_2b_row_rejected_via_mcp(isolated_mcp):
+    """Phase 10b: two held items over ONE 2B row (c13: PR-12 and PR-41 both have sole candidate
+    gstr2b.csv:15). Assigning that row to BOTH must never count it twice: the whole confirmation set is
+    rejected with a reason naming the row, nothing is saved, and totals / proposed_actions are unchanged."""
+    _copy_case("c13_ambiguous", isolated_mcp["inputs"])
+    url = isolated_mcp["url"]
+    ds_id = asyncio.run(
+        _call(url, "load_month", {"register_file": "purchase_register.csv", "gstr2b_file": "gstr2b.csv"})
+    )[0]["dataset_id"]
+
+    base, _, _ = asyncio.run(_call(url, "reconcile", {"dataset_id": ds_id}))
+    held = {n["item_id"]: n["candidate_options"] for n in base["needs_user"]}
+    assert held["PR-12"][:-1] == ["gstr2b.csv:15"] and held["PR-41"][:-1] == ["gstr2b.csv:15"]
+    base_supported = Decimal(base["totals"]["itc_supported_by_2b"]["amount"])
+
+    # 1. Same 2B row to BOTH items in one call -> rejected, clear reason, nothing saved.
+    both = [{"item_id": "PR-12", "choice": "gstr2b.csv:15"}, {"item_id": "PR-41", "choice": "gstr2b.csv:15"}]
+    rej, is_err, _ = asyncio.run(_call(url, "reconcile", {"dataset_id": ds_id, "confirmations": both}))
+    assert not is_err and rej["status"] == "error" and rej["error"]["code"] == "invalid_confirmation"
+    assert "gstr2b.csv:15" in rej["error"]["message"] and "already matched" in rej["error"]["message"]
+    after, _, _ = asyncio.run(_call(url, "reconcile", {"dataset_id": ds_id}))
+    assert after["saved_confirmations"] == []
+    assert after["totals"] == base["totals"] and after["proposed_actions"] == base["proposed_actions"]
+    assert after["needs_user_total"] == base["needs_user_total"]
+    # Every downstream read tool refuses the same double claim (no path counts the row twice).
+    for tool, extra in (("list_items", {"category": "AMBIGUOUS_MATCH", "page": 1}), ("export_report", {})):
+        r, _, _ = asyncio.run(_call(url, tool, {"dataset_id": ds_id, "confirmations": both, **extra}))
+        assert r["status"] == "error" and r["error"]["code"] == "invalid_confirmation", tool
+
+    # 2. Valid resolution: one item takes the row, the other "none" -> row counted exactly once.
+    ok_confs = [{"item_id": "PR-12", "choice": "gstr2b.csv:15"}, {"item_id": "PR-41", "choice": "none"}]
+    ok, _, _ = asyncio.run(_call(url, "reconcile", {"dataset_id": ds_id, "confirmations": ok_confs}))
+    assert ok["status"] == "ok"
+    assert Decimal(ok["totals"]["itc_supported_by_2b"]["amount"]) == base_supported + Decimal("7294.23")
+    assert ok["category_counts"].get("MISSING_IN_2B", 0) == base["category_counts"].get("MISSING_IN_2B", 0) + 1
+    pr41_actions = [a for a in ok["proposed_actions"] if "PR-41" in a.get("item_ids", [])]
+    assert pr41_actions and all(a["kind"] == "vendor_email" for a in pr41_actions)
+
+    # 3. Sequential claims: a later call REPLACES saved confirmations (never merges), so the row is still
+    #    counted once: PR-41 takes it, PR-12 goes back to held.
+    seq, _, _ = asyncio.run(
+        _call(
+            url, "reconcile", {"dataset_id": ds_id, "confirmations": [{"item_id": "PR-41", "choice": "gstr2b.csv:15"}]}
+        )
+    )
+    assert seq["status"] == "ok"
+    assert seq["saved_confirmations"] == [{"item_id": "PR-41", "choice": "gstr2b.csv:15"}]
+    assert Decimal(seq["totals"]["itc_supported_by_2b"]["amount"]) == base_supported + Decimal("7294.23")
+    assert [n["item_id"] for n in seq["needs_user"] if n["item_id"] in ("PR-12", "PR-41")] == ["PR-12"]
