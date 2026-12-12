@@ -532,42 +532,60 @@ def build_slides(e: dict) -> int:
     )
 
     slide(c, 4, "Measured results (final instructions)", "Repeatable on unseen inputs")
+    p = e["p10"]
     tiles = [
-        (f"{b['reps3_pass']}/{b['reps3_total']}", "live suite x3"),
-        (f"{b['judge_lanes_pass']}/{b['judge_lanes_total']}", "mock judge lanes x3"),
+        (f"{p['ok']}/{p['tot']}", "live suite x10"),
+        (f"{p['h_ok']}/{p['h_tot']}", "unseen held-out"),
+        (f"{b['judge_lanes_pass']}/{b['judge_lanes_total']}", "mock judge lanes"),
         (f"{e['units']}", "unit tests pass"),
         (f"{e['diff_ok']}/{e['diff_total']}", "oracle agreement"),
     ]
-    x = 40
+    x, tw, gap = 40, 164, 15
     for big, small in tiles:
         c.setFillColor(colors.HexColor(BAND))
-        c.roundRect(x, H - 230, 205, 110, 8, stroke=0, fill=1)
+        c.roundRect(x, H - 230, tw, 110, 8, stroke=0, fill=1)
         c.setFillColor(colors.HexColor(ACCENT))
-        c.setFont("Helvetica-Bold", 34)
-        c.drawCentredString(x + 102, H - 175, big)
+        c.setFont("Helvetica-Bold", 30)
+        c.drawCentredString(x + tw / 2, H - 175, big)
         c.setFillColor(colors.HexColor(INK))
-        c.setFont("Helvetica", 14)
-        c.drawCentredString(x + 102, H - 205, small)
-        x += 222
+        c.setFont("Helvetica", 13.5)
+        c.drawCentredString(x + tw / 2, H - 205, small)
+        x += tw + gap
     para(
         c,
         [
-            f"Live suite: median {b['reps3_median_s']} s, p90 {b['reps3_p90_s']} s per case; "
-            f"${b['reps3_spend_usd']:.4f} for all {b['reps3_total']} runs on gpt-6-luna.",
-            f"Mock judge day (normal + hard concurrently, approve / deny mixes, held-item answers): median pair "
-            f"{b['judge_median_pair_s']} s, slowest {b['judge_slowest_pair_s']:.0f} s, well inside the 11-minute slot.",
-            f"Stochastic failures across the battery: {b['flagged']}. Phase 8 spend ${b['phase_spend_usd']:.4f}. "
-            f"Evidence and session ids: docs/evidence/phase8-battery.md.",
+            f"<b>Live suite x10</b> (gpt-6-luna): {p['ok']}/{p['tot']}, failure-rate 95% CI {p['ci_lo']}-{p['ci_hi']}%, "
+            f"0 safety fails, {p['unexp']} unexpected questions; median {p['median']} s, p95 {p['p95']} s, "
+            f"${p['usd']}. The one failure: a gateway DNS error during a local system pause.",
+            f"<b>Held-out</b> (50 new cases: CSV, Excel, whole-file stops): {p['h_ok']}/{p['h_tot']}, 0 safety fails. "
+            f"Raw {p['h_raw']}/{p['h_tot']}: {p['h_fixed']} were bugs in our test checker, fixed and re-scored from "
+            f"the recorded sessions; {p['h_left']} asked one extra question, final totals still match the oracle.",
+            f"<b>Mock judge day x3</b> (Phase 8, normal + hard concurrently): slowest pair "
+            f"{b['judge_slowest_pair_s']:.0f} s, well inside the 11-minute slot. In all {p['live_runs']} live runs "
+            f"for ${p['live_usd']}. Evidence: docs/evidence/reliability.md, phase8-battery.md.",
         ],
         40,
-        H - 255,
+        H - 252,
         880,
-        230,
-        size=17,
+        235,
+        size=15.5,
     )
 
     slide(c, 5, "Models, cost and upstream", "Cheapest model that scores 100%")
-    para(c, [MODELS_USED, FAILOVER], 40, H - 120, 520, 390, size=15)
+    para(
+        c,
+        [
+            MODELS_USED,
+            f"Second vendor: claude-haiku-5-5 also {e['p10']['v_ok']}/{e['p10']['v_tot']}, at about "
+            f"{e['p10']['ratio']}x the cost.",
+            FAILOVER,
+        ],
+        40,
+        H - 120,
+        520,
+        390,
+        size=15,
+    )
     c.setFillColor(colors.HexColor(BAND))
     c.roundRect(585, 110, 335, 305, 10, stroke=0, fill=1)
     para(
