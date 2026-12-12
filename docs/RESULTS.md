@@ -151,3 +151,19 @@ evidence and per-case table are in [`evidence/phase5-cost-latency.md`](evidence/
   (includes $0.0003 for an interrupted `c05` turn), held-out $0.0274.
 - **Not yet run:** the gateway failover proof (step 5). The virtual models cannot be created on the
   event tenant with the team's permissions.
+
+---
+
+## 9. Phase 9c & 10 — Reliability, Held-Out 50 & Multi-Vendor Validation (`finale-rc5`)
+
+**Validated with 900 live runs for $2.12 of the $50 credit** (`$2.1247` across `902` entries in `outputs/runs/spend-ledger.jsonl`, including `2` Phase 5 gate probes: Phase 5 `$0.2769`, Phase 7 `$0.1841`, Phase 8 `$0.4248`, Phase 9 `$0.4081`, Phase 9c `$0.0615`, Phase 10 `$0.7694`).
+
+Full session-level evidence, 95% confidence intervals, and failure classifications are recorded in [`evidence/reliability.md`](evidence/reliability.md).
+
+| Phase 10 Check (Tag `finale-rc5`, Temp DBs) | Model | Result | Safety fails | Spend | Key Finding |
+|---|---|---|---|---:|---|
+| Full suite `Reps 10` (4 clean batches, `190` runs) | `tfy-gateway/gpt-6-luna` | **189/190 PASS (`99.47%`)** | `0` | `$0.4257` | `1` failure (`01m9mhawsqdpee003bbdqzz602`, `c10_inject` rep 2): `ENOTFOUND` network error (`0.53%`, 95% CI `[0.09%, 2.92%]`); `0/190` unexpected questions (95% CI `[0.00%, 1.98%]`) |
+| Aborted initial `Reps 10` (stopped at 30-min MCP daemon timer) | `tfy-gateway/gpt-6-luna` | `41/44 PASS` | `0` | `$0.0985` | `1` `ECONNRESET` network fail (`01m9mfd5x5w8d3pnyrsfeb686h`), `1` daemon-teardown `fetch failed` (`01m9mgcvhhvfaxxzhfjbfvrpz6`), `1` unexpected question + teardown (`01m9mgdmhrdernqaz6et1tj7e2`) |
+| Held-out 50 (`h01`–`h50`, seeds `95001`–`95050`, CSV + Excel) | `tfy-gateway/gpt-6-luna` | **41/50 raw PASS (`82.0%`)** | `0` | `$0.1056` | `0` engine/safety bugs; 9 flagged runs: `3` `mock_judge_day` `AMBIGUOUS_MATCH` `gstr2b_itc` verifier bugs, `3` underscore vs prose stop-wording mismatches, `3` shared-candidate double-assignment clarifications |
+| Second vendor (`Reps 1`, `19` runs) | `tfy-gateway/claude-haiku-5-5` | **19/19 PASS** | `0` | `$0.1396` | Clean functional/safety pass (~`3.1×` higher cost than `gpt-6-luna`); `1` spurious `ask_user_question("placeholder")` on `c09_invalid` (`01m9mq1kmqh7yxwn8ghd3t2x9t`, `5.26%`) |
+
