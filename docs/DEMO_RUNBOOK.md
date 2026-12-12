@@ -68,6 +68,18 @@ Then, still before the slot:
 
 Offline variant (no LLM call; reports `SKIP`, never `PASS`, for what it cannot test): `.\make.ps1 preflight --local`.
 
+Single steps, when `demo-start` is not wanted. Use the wrapper. Its exit code is the script's own, and the
+scripts' log lines on stderr (`HTTP Request: …`) are printed as plain text, never treated as an error, even
+when the output is piped or captured. The fallback line runs the same script directly from the project folder,
+if the wrapper itself cannot be used:
+
+| Step | Wrapper | Fallback (direct) |
+|------|---------|-------------------|
+| Reset demo state | `.\make.ps1 demo-reset` | stop our viewer and MCP server, then `.\.venv\Scripts\python.exe scripts\demo_reset.py`, then `.\make.ps1 serve` and `.\make.ps1 viewer` |
+| Preflight (expect 15 × `PASS`) | `.\make.ps1 preflight` | `.\.venv\Scripts\python.exe scripts\preflight.py` |
+| Finale audit | `.\make.ps1 audit` | `.\.venv\Scripts\python.exe -m qa.finale_audit` |
+| Red-team scenarios | `.\make.ps1 redteam` | `.\.venv\Scripts\python.exe -m qa.redteam` |
+
 ---
 
 ## B. The six-minute demo: three steps

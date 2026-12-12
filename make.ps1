@@ -64,6 +64,29 @@ $Services = @{
     8501 = @{ Name = "viewer"; Pattern = "*streamlit run viewer\app.py*" }
 }
 
+function Invoke-Py {
+    # Run a batch Python script; its exit code lands in $script:PyExit. Windows PowerShell 5.1 turns
+    # every native stderr line into an ErrorRecord when output is redirected (a terminal tool, Tee-Object,
+    # CI), and with $ErrorActionPreference = "Stop" the first one aborts the wrapper -- preflight, audit
+    # and redteam all log HTTP requests on stderr. Here stderr is merged and each line is passed on as plain
+    # text (still on the pipeline, so Tee-Object and filters work); only the script's exit code decides.
+    # PYTHONUNBUFFERED flushes each line as it is printed. A simple function (no param block), so
+    # arguments such as -m reach Python untouched via $args.
+    $PyArgs = @($args)
+    $savedPref, $savedBuf = $ErrorActionPreference, $env:PYTHONUNBUFFERED
+    $ErrorActionPreference = "Continue"
+    $env:PYTHONUNBUFFERED = "1"
+    Push-Location $Root
+    try {
+        & $Py @PyArgs 2>&1 | ForEach-Object { "$_" }
+        $script:PyExit = $LASTEXITCODE
+    } finally {
+        Pop-Location
+        $env:PYTHONUNBUFFERED = $savedBuf
+        $ErrorActionPreference = $savedPref
+    }
+}
+
 function Get-PortOwner([int]$Port) {
     # "free", "ours" or "foreign" (+ pid and command line) for whatever listens on $Port.
     $conns = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
@@ -156,11 +179,8 @@ switch ($Target) {
             } else {
                 Stop-Port 8501
                 Stop-Port 8765
-                Push-Location $Root
-                # Native stderr must not become a terminating error (PowerShell 5.1 with 2>&1 / Tee-Object).
-                $ErrorActionPreference = "Continue"
-                try { & $Py scripts\demo_reset.py; $code = $LASTEXITCODE }
-                finally { $ErrorActionPreference = "Stop"; Pop-Location }
+                Invoke-Py scripts\demo_reset.py
+                $code = $script:PyExit
                 if ($code -ne 0) { throw "demo_reset.py failed (exit $code)" }
             }
             Start-Mcp
@@ -169,14 +189,10 @@ switch ($Target) {
             Write-Output "NOT READY: $($_.Exception.Message)"
             exit 1
         }
-        Push-Location $Root
-        $ErrorActionPreference = "Continue"  # preflight logs HTTP requests on stderr
-        try {
-            $pf = @("scripts\preflight.py")
-            if ($NoReset) { $pf += "--keep-state" }
-            & $Py @pf @Rest
-            $code = $LASTEXITCODE
-        } finally { $ErrorActionPreference = "Stop"; Pop-Location }
+        $pf = @("scripts\preflight.py")
+        if ($NoReset) { $pf += "--keep-state" }
+        Invoke-Py @pf @Rest
+        $code = $script:PyExit
         if ($code -ne 0) {
             Write-Output "NOT READY: preflight reported FAIL above. Fix it, then run .\make.ps1 demo-start again."
             exit $code
@@ -197,8 +213,8 @@ switch ($Target) {
         # open on Windows). Then run: .\make.ps1 preflight
         Stop-Port 8501
         Stop-Port 8765
-        Push-Location $Root
-        try { & $Py scripts\demo_reset.py; $code = $LASTEXITCODE } finally { Pop-Location }
+        Invoke-Py scripts\demo_reset.py
+        $code = $script:PyExit
         Start-Mcp
         if ($code -ne 0) { exit $code }
         Start-Viewer
@@ -206,13 +222,12 @@ switch ($Target) {
     }
     "pdfs" {
         # Regenerate docs/ITC_Guard_Brief.pdf (1 page) and docs/ITC_Guard_Slides.pdf (<= 6 slides).
-        Push-Location $Root
-        try { & $Py scripts\build_pdfs.py @Rest; exit $LASTEXITCODE } finally { Pop-Location }
+        Invoke-Py scripts\build_pdfs.py @Rest
+        exit $script:PyExit
     }
     "audit" {
-        Push-Location $Root
-        try { & $Py -m qa.finale_audit } finally { Pop-Location }
-        exit $LASTEXITCODE
+        Invoke-Py -m qa.finale_audit @Rest
+        exit $script:PyExit
     }
     "unit" {
         & $Py -m pytest -q
@@ -295,24 +310,15 @@ switch ($Target) {
         } finally { Pop-Location }
     }
     "preflight" {
-        Push-Location $Root
-        try {
-            & $Py scripts\preflight.py @Rest
-            exit $LASTEXITCODE
-        } finally { Pop-Location }
+        Invoke-Py scripts\preflight.py @Rest
+        exit $script:PyExit
     }
     "qa-local" {
-        Push-Location $Root
-        try {
-            & $Py scripts\qa_local.py @Rest
-            exit $LASTEXITCODE
-        } finally { Pop-Location }
+        Invoke-Py scripts\qa_local.py @Rest
+        exit $script:PyExit
     }
     "redteam" {
-        Push-Location $Root
-        try {
-            & $Py -m qa.redteam @Rest
-            exit $LASTEXITCODE
-        } finally { Pop-Location }
+        Invoke-Py -m qa.redteam @Rest
+        exit $script:PyExit
     }
 }
