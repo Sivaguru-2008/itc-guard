@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from itc_guard.engine import run
-from itc_guard.report import Report
+from itc_guard.report import Report, build_supplier_ranking
 from itc_guard.store import check_balanced_entry, compute_itc_effect, compute_proposed_actions, verify_post_write
 
 LANES = {"judge_a": "Normal case", "judge_b": "Hard case"}
@@ -248,6 +248,28 @@ def exported_totals(outputs_dir: Path, dataset_id: str, db_path: Path) -> dict[s
 def executions(db_path: Path, dataset_id: str) -> dict[str, dict[str, Any]]:
     rows = read_rows(db_path, "SELECT * FROM action_executions WHERE dataset_id = ?", (dataset_id,))
     return {r["action_id"]: r for r in rows}
+
+
+def rejected_action_ids(db_path: Path, dataset_id: str) -> set[str]:
+    rows = read_rows(
+        db_path,
+        "SELECT args_json FROM audit WHERE dataset_id = ? AND tool IN (?, ?) AND outcome LIKE 'rejected_%'",
+        (dataset_id, *GATED),
+    )
+    return {str(_args(r).get("action_id")) for r in rows if _args(r).get("action_id")}
+
+
+def suppliers_for_dataset(db_path: Path, dataset_id: str, report: Report) -> dict[str, Any]:
+    """Read-only supplier ranking for the judge view."""
+    proposed = compute_proposed_actions(dataset_id, report)
+    executed_ids = set(executions(db_path, dataset_id).keys())
+    rejected_ids = rejected_action_ids(db_path, dataset_id)
+    return build_supplier_ranking(
+        report,
+        proposed_actions=proposed,
+        executed_action_ids=executed_ids,
+        rejected_action_ids=rejected_ids,
+    )
 
 
 def blocked_repeats(db_path: Path, dataset_id: str) -> Counter:

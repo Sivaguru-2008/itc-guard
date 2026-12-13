@@ -19,6 +19,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import sys
 import threading
@@ -263,6 +264,108 @@ def verify_chain(
         )
 
     return True, len(rows), f"OK: {len(rows)} audit row(s) verified (checkpoint seq={cp_seq})"
+
+
+def _format_broken_message(raw_msg: str) -> str:
+    """Convert verify_chain's diagnostic string into a templated sentence stating where it broke."""
+    m = re.match(r"^BROKEN at row (\d+): row_hash mismatch", raw_msg)
+    if m:
+        return f"Audit log BROKEN at entry {m.group(1)}: hash does not match."
+    m = re.match(r"^BROKEN at row (\d+): prev_hash mismatch", raw_msg)
+    if m:
+        return f"Audit log BROKEN at entry {m.group(1)}: previous hash does not match."
+    m = re.match(r"^BROKEN at row (\d+): sequence gap \(expected id (\d+), got (\d+)\)", raw_msg)
+    if m:
+        return f"Audit log BROKEN at entry {m.group(1)}: sequence gap (expected {m.group(2)}, got {m.group(3)})."
+    if raw_msg.startswith("BROKEN: external audit checkpoint missing"):
+        return "Audit log BROKEN at checkpoint: external checkpoint missing."
+    if raw_msg.startswith("BROKEN: audit checkpoint digest mismatch"):
+        return "Audit log BROKEN at checkpoint: checkpoint digest does not match."
+    m = re.match(r"^BROKEN: checkpoint mismatch \((.+)\)$", raw_msg)
+    if m:
+        return f"Audit log BROKEN at checkpoint: {m.group(1)}."
+    if raw_msg.startswith("BROKEN: unreadable or malformed audit checkpoint"):
+        return "Audit log BROKEN at checkpoint: checkpoint is unreadable or malformed."
+    if raw_msg.startswith("BROKEN: unsupported checkpoint schema_version"):
+        return f"Audit log BROKEN at checkpoint: {raw_msg.removeprefix('BROKEN: ')}."
+    m = re.match(r"^BROKEN: (\d+) executed action\(s\) in action_executions vs (\d+) audited execution\(s\)", raw_msg)
+    if m:
+        return f"Audit log BROKEN at action_executions: {m.group(1)} executed vs {m.group(2)} audited."
+    if raw_msg.startswith("BROKEN: audit table is empty while checkpoint exists"):
+        return "Audit log BROKEN at entry 1: audit table is empty while checkpoint exists."
+    if raw_msg.startswith("BROKEN: audit table missing while external checkpoint exists"):
+        return "Audit log BROKEN at audit table: table missing while checkpoint exists."
+    if raw_msg.startswith("FAIL: database missing") or raw_msg.startswith("FAIL: database not found"):
+        return "Audit log BROKEN: database file not found."
+    return f"Audit log BROKEN: {raw_msg}"
+
+
+def verify_audit_status(
+    db_path: str | Path,
+    checkpoint_path: str | Path | None = None,
+    *,
+    dataset_id: str | None = None,
+) -> dict[str, Any]:
+    """Read-only wrapper around verify_chain + checkpoint check. Writes nothing."""
+    db_p = Path(db_path)
+    cp_p = Path(checkpoint_path) if checkpoint_path is not None else default_checkpoint_path(db_p)
+    ok, row_count, raw_msg = verify_chain(db_p, cp_p)
+
+    first_seq: int | None = None
+    last_seq: int | None = None
+    head_hash: str | None = None
+    executed_actions = 0
+
+    if db_p.exists():
+        uri = f"{db_p.resolve().as_uri()}?mode=ro"
+        try:
+            with contextlib.closing(sqlite3.connect(uri, uri=True)) as conn:
+                tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                if "audit" in tables:
+                    bounds = conn.execute("SELECT MIN(id), MAX(id) FROM audit").fetchone()
+                    if bounds and bounds[0] is not None:
+                        first_seq = int(bounds[0])
+                        last_seq = int(bounds[1])
+                        tail = conn.execute("SELECT row_hash FROM audit WHERE id = ?", (last_seq,)).fetchone()
+                        if tail and tail[0]:
+                            head_hash = str(tail[0])[:12]
+                if "action_executions" in tables:
+                    if dataset_id:
+                        (executed_actions,) = conn.execute(
+                            "SELECT COUNT(*) FROM action_executions WHERE status = 'executed' AND dataset_id = ?",
+                            (dataset_id,),
+                        ).fetchone()
+                    else:
+                        (executed_actions,) = conn.execute(
+                            "SELECT COUNT(*) FROM action_executions WHERE status = 'executed'"
+                        ).fetchone()
+                    executed_actions = int(executed_actions)
+        except sqlite3.Error:
+            pass
+
+    if ok:
+        entries_phrase = f"{row_count} {'entry' if row_count == 1 else 'entries'}"
+        if executed_actions == 0:
+            actions_phrase = "0 actions executed"
+        elif executed_actions == 1:
+            actions_phrase = "1 action executed once"
+        else:
+            actions_phrase = f"{executed_actions} actions each executed once"
+        message = f"Audit log intact: {entries_phrase}, hash chain unbroken, {actions_phrase}."
+        status = "intact"
+    else:
+        message = _format_broken_message(raw_msg)
+        status = "broken"
+
+    return {
+        "status": status,
+        "entries_checked": row_count,
+        "first_seq": first_seq,
+        "last_seq": last_seq,
+        "head_hash": head_hash,
+        "executed_actions": executed_actions,
+        "message": message,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

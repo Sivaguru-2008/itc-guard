@@ -1066,3 +1066,21 @@ class ITCStore:
             }
             for row in rows
         }
+
+    def list_rejected_action_ids(self, dataset_id: str) -> set[str]:
+        """Action IDs for this dataset whose gated call reached the server and was rejected."""
+        with contextlib.closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT args_json FROM audit WHERE dataset_id = ? AND tool IN (?, ?) AND outcome LIKE 'rejected_%'",
+                (dataset_id, "send_vendor_email", "post_journal_entry"),
+            ).fetchall()
+        rejected: set[str] = set()
+        for row in rows:
+            try:
+                args = json.loads(row["args_json"])
+                aid = args.get("action_id")
+                if aid:
+                    rejected.add(str(aid))
+            except (TypeError, ValueError, AttributeError):
+                continue
+        return rejected

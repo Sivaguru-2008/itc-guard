@@ -53,8 +53,9 @@ OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' NODE_OPTIONS=--dns-result
 
 Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and filenames may vary. Excel workbooks use the first worksheet, including native dates and numbers. A valid header alone means zero invoices. Day-first dates include `7/9/2026`. Western and Indian digit grouping are accepted, and a blank or hyphen in a tax head means zero. Keep invoice numbers as text in Excel. Scientific-notation invoice text needs review because the original digits may be lost. Otherwise eligible numeric invoice numbers differing only in leading zeros require confirmation. The final screen lists every flagged invoice with its amount at risk, references and action.
 
-- **Files:** `purchase_register.csv` (books) and `gstr2b.csv` (2B B2B section) for one buyer GSTIN
-  and one month.
+- **Files:** two separate files for one buyer GSTIN and one month: the purchase register (books)
+  first, then the GSTR-2B B2B section. Each may be `.csv` or `.xlsx` (first worksheet), with any
+  name; `purchase_register.csv` and `gstr2b.csv` are only examples. The same file given twice stops.
 - **Columns:** either canonical names (`gstin, supplier_name, invoice_no, invoice_date,
   taxable_value, igst, cgst, sgst`, optional `cess`) or GST portal headers (`GSTIN of supplier`,
   `Trade/Legal name`, `Invoice number`, `Invoice Date`, `Taxable Value (₹)`, `Integrated Tax(₹)`,
@@ -62,8 +63,12 @@ Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and
   `₹`/`Rs`-insensitively.
 - **Limits:** at most **500 data rows** and **2 MB** per file. Encoding: UTF-8 (BOM ok) with
   Windows-1252 (`cp1252`) fallback.
-- **Dates & amounts:** `YYYY-MM-DD` or `DD-MM-YYYY` (day-first, never month-first). Commas and
-  prefixes `Rs`, `Rs.`, `INR`, `₹`, and `?` before a digit (cp1252 mangled `₹`) are stripped.
+- **Dates:** year-first (`2026-09-07`) or day-first (`07-09-2026`, `7/9/2026`, `07.09.2026`),
+  never month-first; four-digit year required. Excel date cells are accepted. Impossible dates make
+  the row `INVALID_ROW`.
+- **Amounts:** rupees, with Western (`1,234,567`) or Indian (`12,34,567`) comma grouping. Prefixes
+  `Rs`, `Rs.`, `INR`, `₹`, and `?` before a digit (cp1252 mangled `₹`) are stripped. A blank or a
+  single `-` in a tax head means 0.
 - **Normalisation & tolerance:** GSTIN trimmed & uppercased; `invoice_no` keeps only `A–Z 0–9`;
   tolerance is **₹1.00** inclusive per amount field.
 
@@ -76,6 +81,13 @@ Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and
 | [inputs/samples/03_ambiguous_matches/](inputs/samples/03_ambiguous_matches/) | Tied edit-distance candidates (`AMBIGUOUS_MATCH`) + `PROBABLE_MATCH` |
 
 ---
+
+## What you see
+
+After reconciliation and approvals finish, the final Generative UI answer and judge view show:
+1. **KPI cards & non-matched items** — exact `Decimal` totals with `file:row` refs and action outcomes.
+2. **Chase these suppliers first** — top suppliers ranked by ITC at risk (`rank_suppliers`), with server-templated `Why`, `Next step`, action status, and `suppliers.csv` export.
+3. **Audit check** — one-line hash-chain and checkpoint integrity result (`verify_audit`) plus a green **Audit intact** / red **Audit broken** badge in the judge view.
 
 ## Before a demo
 

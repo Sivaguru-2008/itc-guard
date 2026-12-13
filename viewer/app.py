@@ -29,7 +29,8 @@ REPO = Path(__file__).resolve().parent.parent
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from itc_guard.audit import verify_chain  # noqa: E402
+from itc_guard.audit import verify_audit_status  # noqa: E402
+from itc_guard.normalise import format_inr  # noqa: E402
 from itc_guard.report import REPORT_DISCLAIMER  # noqa: E402
 from itc_guard.server import RULE_BY_CATEGORY  # noqa: E402
 from viewer import workspace as ws  # noqa: E402
@@ -70,17 +71,7 @@ def inr(raw: Any) -> str:
         value = Decimal(str(raw))
     except (InvalidOperation, ValueError):
         return "—" if raw is None else str(raw)
-    whole, frac = f"{value:.2f}".split(".")
-    sign = "-" if whole.startswith("-") else ""
-    whole = whole.lstrip("-")
-    head, tail = whole[:-3], whole[-3:]
-    groups = []
-    while len(head) > 2:
-        groups.insert(0, head[-2:])
-        head = head[:-2]
-    if head:
-        groups.insert(0, head)
-    return f"₹{sign}{','.join([*groups, tail]) if groups else tail}.{frac}"
+    return format_inr(value)
 
 
 def esc(text: Any) -> str:
@@ -238,10 +229,41 @@ def results(lane: str, label: str) -> None:
             width="stretch",
         )
 
+    suppliers_panel(dataset_id, report)
     items_panel(lane, report)
     actions_panel(lane, dataset_id, report, sessions, tf_error)
     span = ws.audit_span(DB, dataset_id)
     cost_panel(lane_sessions, sessions is None, tf_error, span)
+
+
+def suppliers_panel(dataset_id: str, report) -> None:
+    st.markdown("#### Suppliers to chase")
+    ranking = ws.suppliers_for_dataset(DB, dataset_id, report)
+    if ranking.get("status") != "ok":
+        st.error(ranking.get("error", {}).get("message", "Could not rank suppliers."))
+        return
+    suppliers = ranking["suppliers"]
+    if not suppliers:
+        st.info(ranking["message"])
+        return
+    st.dataframe(
+        [
+            {
+                "Supplier": s["supplier_name"] or s["gstin"],
+                "GSTIN": s["gstin"],
+                "Invoices": s["invoices"],
+                "ITC at risk": inr(s["itc_at_risk"]),
+                "ITC held": inr(s["itc_held"]),
+                "Why": s["why"],
+                "Next step": s["next_step"],
+                "Action status": ", ".join(f"{a['kind']}: {a['status']}" for a in s["actions"]) or "ask_user",
+                "Refs": ", ".join(s["refs"]),
+            }
+            for s in suppliers
+        ],
+        hide_index=True,
+        width="stretch",
+    )
 
 
 def items_panel(lane: str, report) -> None:
@@ -403,11 +425,15 @@ def cost_panel(lane_sessions, unreadable: bool, tf_error: str, span) -> None:
 
 @st.fragment(run_every=3)
 def top_bar() -> None:
-    ok, rows, msg = verify_chain(DB) if DB.exists() else (False, 0, "no database: run .\\make.ps1 demo-start")
-    if ok:
-        badge(f"Audit chain verified: {rows} hash-chained rows", "ok")
+    if DB.exists():
+        audit = verify_audit_status(DB)
+        if audit["status"] == "intact":
+            head = audit["head_hash"] or "genesis"
+            badge(f"Audit intact · {audit['entries_checked']} entries (head {head})", "ok")
+        else:
+            badge(f"Audit broken · {audit['message']}", "bad")
     else:
-        badge(f"Audit chain: {msg}", "bad")
+        badge("Audit broken: no database (run .\\make.ps1 demo-start)", "bad")
 
 
 def main() -> None:

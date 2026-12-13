@@ -45,6 +45,23 @@ def money(x: Decimal) -> Decimal:
     return x.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def format_inr(value: Decimal) -> str:
+    """Format a Decimal in Indian rupee grouping with 2 decimal places (never floats)."""
+    q = money(value)
+    whole, frac = f"{q:.2f}".split(".")
+    sign = "-" if whole.startswith("-") else ""
+    whole = whole.lstrip("-")
+    head, tail = whole[:-3], whole[-3:]
+    groups: list[str] = []
+    while len(head) > 2:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    if head:
+        groups.insert(0, head)
+    grouped = ",".join([*groups, tail]) if groups else tail
+    return f"₹{sign}{grouped}.{frac}"
+
+
 def within_one_rupee(a: Decimal, b: Decimal) -> bool:
     """'Within Rs 1' is inclusive: a difference of exactly 1.00 still matches (E12)."""
     return abs(a - b) <= ONE_RUPEE

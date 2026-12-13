@@ -207,6 +207,7 @@ def _judge(books_path, two_path):
             dict(
                 id=f"PR-{b['n']}" if b else f"2B-{t['n']}",
                 category=category,
+                gstin=(b or t)["key"][0],
                 books_ref=b["ref"] if b else None,
                 gstr2b_ref=t["ref"] if t else None,
                 books_tax=bt,
@@ -296,7 +297,41 @@ def _judge(books_path, two_path):
         if name in ("at_risk", "itc_supported_by_2b"):
             entries = [r for r in entries if r[field] > 0]
         totals[name] = dict(amount=sum((r[field] for r in entries), ZERO), item_ids=[r["id"] for r in entries])
-    return dict(items=results, totals=totals, flagged=[r for r in results if r["category"] != "MATCHED"])
+    by_gstin = defaultdict(list)
+    books_invoices = defaultdict(int)
+    for r in results:
+        if r["books_ref"] is not None:
+            books_invoices[r["gstin"]] += 1
+        if r["at_risk"] > ZERO or r["action"] is not None:
+            by_gstin[r["gstin"]].append(r)
+    suppliers = []
+    for gstin, items in by_gstin.items():
+        problems = defaultdict(int)
+        for r in items:
+            problems[r["category"]] += 1
+        suppliers.append(
+            dict(
+                gstin=gstin,
+                invoices=books_invoices[gstin],
+                problems=dict(problems),
+                itc_at_risk=sum((r["at_risk"] for r in items), ZERO),
+                itc_held=sum(
+                    (
+                        r["books_tax"] or ZERO
+                        for r in items
+                        if r["category"] in ("PROBABLE_MATCH", "AMBIGUOUS_MATCH") and r["action"] == "ask_user"
+                    ),
+                    ZERO,
+                ),
+            )
+        )
+    suppliers.sort(key=lambda s: (-s["itc_at_risk"], s["gstin"]))
+    return dict(
+        items=results,
+        totals=totals,
+        suppliers=suppliers,
+        flagged=[r for r in results if r["category"] != "MATCHED"],
+    )
 
 
 if __name__ == "__main__":

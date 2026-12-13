@@ -172,16 +172,7 @@ def test_preflight_detects_missing_checkpoint_and_model_drift(tmp_path: Path, mo
             mcp_servers=[
                 SimpleNamespace(
                     name="itc-guard",
-                    enable_tools=[
-                        "load_month",
-                        "reconcile",
-                        "list_actions",
-                        "list_items",
-                        "explain_item",
-                        "export_report",
-                        "send_vendor_email",
-                        "post_journal_entry",
-                    ],
+                    enable_tools=list(preflight.ALLOWED_MCP_TOOLS),
                     disable_tools=[],
                     require_approval_for_tools=["send_vendor_email", "post_journal_entry"],
                 )
@@ -334,7 +325,7 @@ def test_preflight_agent_tool_allowlist_pass_and_fail():
         )
     )
     ok, msg = preflight.check_agent_tool_allowlist(ok_agent)
-    assert ok and "11 tools match allowlist" in msg
+    assert ok and "13 tools match allowlist" in msg
 
     # Enabling web_search or using @all must FAIL
     bad_ws = SimpleNamespace(

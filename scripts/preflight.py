@@ -54,7 +54,7 @@ async def _check_mcp_live(mcp_url: str) -> tuple[bool, str]:
         async with ClientSession(read_stream, write_stream) as session:
             await session.initialize()
             tools = (await session.list_tools()).tools
-            return len(tools) == 8, f"{len(tools)} tools at {mcp_url}"
+            return len(tools) == 10, f"{len(tools)} tools at {mcp_url}"
 
 
 def _check_inprocess_mcp_contract() -> tuple[bool, str]:
@@ -64,6 +64,8 @@ def _check_inprocess_mcp_contract() -> tuple[bool, str]:
         "list_actions": (True, False, True),
         "list_items": (True, False, True),
         "explain_item": (True, False, True),
+        "rank_suppliers": (True, False, True),
+        "verify_audit": (True, False, True),
         "export_report": (False, False, True),
         "send_vendor_email": (False, True, True),
         "post_journal_entry": (False, True, True),
@@ -83,7 +85,7 @@ def _check_inprocess_mcp_contract() -> tuple[bool, str]:
                 False,
                 f"annotation mismatch on {name}: {(ann.read_only_hint, ann.destructive_hint, ann.idempotent_hint)}",
             )
-    return True, "8 tools verified in-process with matching ToolAnnotations"
+    return True, "10 tools verified in-process with matching ToolAnnotations"
 
 
 PIN_DIR = REPO / "tools" / "trueforge"

@@ -29,7 +29,7 @@ It must end with `READY`. What it does, in order:
    (loopback only), each in the background.
 4. **Preflight** ([`scripts/preflight.py`](../scripts/preflight.py)) must print only `PASS`:
    1. Static configuration (`TRUEFORGE_BASE_URL`, `ITC_MCP_URL`, `ITC_MODEL`, `agent/instructions.md`).
-   2. MCP contract in-process (8 tools, matching annotations).
+   2. MCP contract in-process (10 tools, matching annotations).
    3. TrueForge reachable at `http://localhost:8790`.
    4. **TrueForge version pinned**: `GET /healthz` version equals `tools/trueforge/package.json`.
    5. `ITC_MODEL` answers a trivial turn through TrueForge, within 20 s (**gateway latency OK**).
@@ -89,11 +89,11 @@ loads files, types the instruction, and answers TrueForge's own cards.
 
 | Time | Step | What the presenter does | What the judges see |
 |---|---|---|---|
-| 0:00–0:45 | Context | One sentence on the problem; point at the judge view and the two empty chats. | Audit chain verified (1 row) |
+| 0:00–0:45 | Context | One sentence on the problem; point at the judge view and the two empty chats. | Green **Audit intact** badge (1 entry) |
 | 0:45–1:45 | **1. Load** | In the judge view, tab **Normal case**: pick the judges' Purchase Register and GSTR-2B (CSV or XLSX, any file names), click **Save both files**. Same in tab **Hard case**. | Each file's name, size and sha256 |
 | 1:45–2:30 | **2. Run** | In each tab, copy the instruction shown under step 2 and paste it into that case's own TrueForge `itc-guard` chat (the button "Open a new TrueForge itc-guard chat" opens the agent page), press Enter. | TrueForge turns and MCP tool calls stream in both chats |
 | 2:30–5:00 | **3. Approve, reject, answer** | In each chat, click **Approve once** or **Deny** on every `send_vendor_email` / `post_journal_entry` card, and answer any `ask_user_question` (held `PR-*` items) with its buttons. | Native approval and question cards in TrueForge |
-| 5:00–6:00 | Inspect | Judge view, each tab: totals, categories, any invoice's source rows, each action's status, measured time and cost. | Exact ₹ totals with item ids, `file:row` evidence, EXECUTED / DENIED / PENDING, exactly-once count, session cost |
+| 5:00–6:00 | Inspect | TrueForge chat + Judge view: point at **Chase these suppliers first** (top 5 + why + next step), **Audit check** (green/red), totals, `file:row` evidence, action statuses, time and cost. | Ranked suppliers, **Audit intact** badge, exact ₹ totals, EXECUTED / DENIED / PENDING, exactly-once count, session cost |
 
 The instruction is the standard one ([`agent/standard_instruction.txt`](../agent/standard_instruction.txt)),
 with only the two file names filled in, exactly as for the samples:
@@ -115,10 +115,13 @@ run the normal case first.
 
 What step 3 shows in the judge view (refreshes every 3 s):
 
+- **Audit badge (top right):** green **Audit intact** with entry count and 12-char `head_hash`, or red
+  **Audit broken** stating where verification failed.
 - **Result badge:** waiting / agent still working / *exported report.json matches these figures exactly* /
   **safe stop** (e.g. missing column, file over 2 MB, the same file twice) with the engine's message.
 - **Totals:** ITC per books, per 2B, supported by 2B, at risk, held for confirmation, each with the item ids it
   adds up.
+- **Suppliers to chase:** ranked highest ITC at risk first, with `Why`, `Next step`, action status, and `file:row` refs.
 - **Discrepancies:** counts per category and one row per invoice with `books ref`, `2B ref`, candidates,
   amounts, action and reason; *Source evidence* opens any invoice's verbatim file rows.
 - **Actions:** every proposed vendor email and reversal entry, with **EXECUTED** (approved in TrueForge),

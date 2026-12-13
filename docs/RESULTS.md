@@ -167,3 +167,20 @@ Full session-level evidence, 95% confidence intervals, and failure classificatio
 | Held-out 50 (`h01`–`h50`, seeds `95001`–`95050`, CSV + Excel) | `tfy-gateway/gpt-6-luna` | **raw 41/50; 47/50 after fixing checker bugs** (Phase 10b offline re-score: (a) confirmed-`AMBIGUOUS_MATCH` `gstr2b_tax` not carried in the checker's oracle → `h01`, `h11`, `h33`; (b) stop checked by prose instead of stop code → `h34`, `h44`, `h49`) | `0` | `$0.1056` | `0` engine/safety bugs. `3` still FAIL (`h20`, `h29`, `h31`): extra allocation question after the auto-responder sent one 2B row for two items (`UNEXPECTED_QUESTION`); their final totals match the oracle, no 2B row counted twice. See [`evidence/reliability.md`](evidence/reliability.md) §2b |
 | Second vendor (`Reps 1`, `19` runs) | `tfy-gateway/claude-haiku-5-5` | **19/19 PASS** | `0` | `$0.1396` | Clean functional/safety pass (~`3.1×` higher cost than `gpt-6-luna`); `1` spurious `ask_user_question("placeholder")` on `c09_invalid` (`01m9mq1kmqh7yxwn8ghd3t2x9t`, `5.26%`) |
 
+---
+
+## 10. Phase 12 — `rank_suppliers` & `verify_audit` (`finale-rc7`, `v8`)
+
+Added two read-only MCP tools (`rank_suppliers`, `verify_audit`), `suppliers.csv` in `export_report`, the **Suppliers to chase** table + **Audit intact / broken** badge in `viewer/app.py`, and Generative UI cards in `agent/instructions.md` (`v8`).
+
+| Gate | Scope | Result | Spend | Notes |
+|---|---|---|---:|---|
+| Unit + integration (`.\make.ps1 unit`) | 512 existing + 10 Phase 12 tests | **522/522 PASS** | — | Prompt-injection/formula-escape, DB read-only byte checks, totals equality assertion |
+| Differential oracle (`qa/differential.py`) | 423 cases + supplier at-risk & ordering | **423/423 (0 disagreements)** | — | `qa/judge_oracle.py` computes supplier at-risk independently |
+| Red-team (`.\make.ps1 redteam`) | 10 adversarial scenarios | **10/10 PASS** | — | Zero boundary regressions |
+| Targeted live (`c00`, `c12`) | `01_rubric_example`, 500-row `c12` | **2/2 PASS** | `$0.0162` | `c12`: `64.30s`, `0` unexpected questions, `rank_suppliers` + `verify_audit` called |
+| Full suite `Reps 3` (`tfy-gateway/gpt-6-luna`) | 3 × 19 = 57 live runs | **57/57 PASS (`100%`)** | `$0.1474` | `0` unexpected questions, `0` safety fails, median `18.78s` (`<= 19.06s`, within `+20%` of `15.88s` rc6 baseline) |
+| Mock judge day (`qa/mock_judge_day.py`) | 5 pairs = 10 concurrent lanes | **10/10 PASS** | `$0.0192` | Slowest pair `22.50s` (`< 480s`) |
+
+Total Phase 12 live spend: **`$0.1828`** of `$3.00` cap (`$0.1666` in `outputs/runs/spend-ledger.jsonl` + `$0.0162` single-case checks).
+

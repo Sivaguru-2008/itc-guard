@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from itc_guard.engine import run
+from itc_guard.report import build_supplier_ranking
 from qa.excel_cases import EDGES, EDITS, ROOT, inputs
 from qa.judge_oracle import judge
 
@@ -17,7 +18,8 @@ MONEY = ("books_tax", "gstr2b_tax", "itc_supported_by_2b", "at_risk")
 
 def compare(paths):
     expected = judge(*paths)
-    actual = run(*paths).to_dict()
+    report = run(*paths)
+    actual = report.to_dict()
     if expected.get("stopped") or actual["status"] == "stopped":
         stop = actual.get("stop") or {}
         if (expected.get("code"), expected.get("file")) != (stop.get("code"), stop.get("file")):
@@ -43,6 +45,23 @@ def compare(paths):
         a = actual["totals"][name]
         if Decimal(a["amount"]) != e["amount"] or sorted(a["item_ids"]) != sorted(e["item_ids"]):
             return f"total {name}: amount or contributing IDs differ"
+    ranking = build_supplier_ranking(report)
+    if ranking.get("status") != "ok":
+        return f"supplier ranking error: {ranking.get('error')}"
+    exp_sup = expected["suppliers"]
+    act_sup = ranking["suppliers"]
+    if [s["gstin"] for s in exp_sup] != [s["gstin"] for s in act_sup]:
+        return "supplier ordering/set differs from oracle"
+    for es, ac in zip(exp_sup, act_sup, strict=True):
+        if (
+            Decimal(ac["itc_at_risk"]) != es["itc_at_risk"]
+            or Decimal(ac["itc_held"]) != es["itc_held"]
+            or ac["invoices"] != es["invoices"]
+            or ac["problems"] != es["problems"]
+        ):
+            return f"supplier {es['gstin']} mismatch vs oracle"
+    if Decimal(ranking["totals"]["itc_at_risk"]) != Decimal(actual["totals"]["at_risk"]["amount"]):
+        return "supplier totals.itc_at_risk != report totals.at_risk"
     return None
 
 

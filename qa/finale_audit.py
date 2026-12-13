@@ -469,7 +469,7 @@ def audit():
     record("TrueForge pinned locally", pinned[0], pinned[1])
 
     tools = mcp_tool_names()
-    record("MCP tools exposed", len(tools) == 8, f"{len(tools)} tools: " + ", ".join(tools))
+    record("MCP tools exposed", len(tools) == 10, f"{len(tools)} tools: " + ", ".join(tools))
 
     traced = traced_figures()
     record("Every figure traced to file:row", traced[0], traced[1])

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
-from itc_guard.normalise import ZERO, csv_escape_cell
+from itc_guard.normalise import ZERO, aggregate_precision, csv_escape_cell, format_inr
 from itc_guard.validate import ParsedRow, StopReason
 
 SCHEMA_VERSION = 1
@@ -261,3 +261,237 @@ def render_items_csv(report: Report) -> str:
 
 def write_items_csv(report: Report, path: Path) -> None:
     path.write_bytes(render_items_csv(report).encode("utf-8"))
+
+
+PROBLEM_CATEGORY_ORDER = (
+    "MISSING_IN_2B",
+    "TAX_HEAD_MISMATCH",
+    "VALUE_MISMATCH",
+    "DUPLICATE_IN_BOOKS",
+    "PROBABLE_MATCH",
+    "AMBIGUOUS_MATCH",
+    "INVALID_ROW",
+    "MISSING_IN_BOOKS",
+)
+
+NEXT_STEP_BY_CATEGORY = {
+    "MISSING_IN_2B": "Ask the supplier to file or amend GSTR-1.",
+    "TAX_HEAD_MISMATCH": "Ask the supplier to file or amend GSTR-1.",
+    "VALUE_MISMATCH": "Ask the supplier to file or amend GSTR-1.",
+    "DUPLICATE_IN_BOOKS": "Reverse the duplicate entry.",
+    "PROBABLE_MATCH": "Confirm the probable match.",
+    "AMBIGUOUS_MATCH": "Confirm the ambiguous match.",
+    "INVALID_ROW": "Fix the invalid invoice data.",
+    "MISSING_IN_BOOKS": "Verify whether the invoice belongs in your books.",
+}
+
+_NEXT_STEP_PRIORITY = (
+    "PROBABLE_MATCH",
+    "AMBIGUOUS_MATCH",
+    "MISSING_IN_2B",
+    "TAX_HEAD_MISMATCH",
+    "VALUE_MISMATCH",
+    "DUPLICATE_IN_BOOKS",
+    "INVALID_ROW",
+    "MISSING_IN_BOOKS",
+)
+
+
+def _why_clause(category: str, count: int, risk: Decimal) -> str:
+    amt = format_inr(risk)
+    if category == "MISSING_IN_2B":
+        return f"{count} {'invoice' if count == 1 else 'invoices'} not in your GSTR-2B ({amt})"
+    if category == "TAX_HEAD_MISMATCH":
+        return f"{count} tax-type {'mismatch' if count == 1 else 'mismatches'} ({amt})"
+    if category == "VALUE_MISMATCH":
+        return f"{count} value {'mismatch' if count == 1 else 'mismatches'} ({amt})"
+    if category == "DUPLICATE_IN_BOOKS":
+        return f"{count} duplicate {'entry' if count == 1 else 'entries'} in books ({amt})"
+    if category == "PROBABLE_MATCH":
+        return f"{count} probable {'match' if count == 1 else 'matches'} pending confirmation ({amt})"
+    if category == "AMBIGUOUS_MATCH":
+        return f"{count} ambiguous {'match' if count == 1 else 'matches'} pending confirmation ({amt})"
+    if category == "INVALID_ROW":
+        return f"{count} invalid {'row' if count == 1 else 'rows'} ({amt})"
+    return f"{count} {'invoice' if count == 1 else 'invoices'} in GSTR-2B only ({amt})"
+
+
+def _why_sentence(cat_counts: dict[str, int], cat_risks: dict[str, Decimal]) -> str:
+    clauses = [
+        _why_clause(cat, cat_counts[cat], cat_risks.get(cat, ZERO))
+        for cat in PROBLEM_CATEGORY_ORDER
+        if cat_counts.get(cat, 0) > 0
+    ]
+    if not clauses:
+        return ""
+    if len(clauses) == 1:
+        return f"{clauses[0]}."
+    if len(clauses) == 2:
+        return f"{clauses[0]} and {clauses[1]}."
+    return f"{', '.join(clauses[:-1])}, and {clauses[-1]}."
+
+
+def _next_step_sentence(cat_counts: dict[str, int], cat_risks: dict[str, Decimal]) -> str:
+    best_cat = max(
+        cat_counts,
+        key=lambda c: (cat_risks.get(c, ZERO), -_NEXT_STEP_PRIORITY.index(c)),
+    )
+    return NEXT_STEP_BY_CATEGORY[best_cat]
+
+
+def _item_refs(it: Item) -> list[str]:
+    refs: list[str] = []
+    if it.books_ref:
+        refs.append(it.books_ref)
+    if it.gstr2b_ref:
+        refs.append(it.gstr2b_ref)
+    elif it.candidate_refs:
+        refs.extend(it.candidate_refs)
+    return refs
+
+
+@aggregate_precision()
+def build_supplier_ranking(
+    report: Report,
+    *,
+    proposed_actions: list[dict] | None = None,
+    executed_action_ids: set[str] | None = None,
+    rejected_action_ids: set[str] | None = None,
+) -> dict:
+    """Rank suppliers with at-risk or actionable ITC discrepancies (highest ITC at risk first, tie-break GSTIN)."""
+    if report.totals is None:
+        raise ValueError("report has no totals")
+
+    name_by_gstin: dict[str, str] = {}
+    for row in (*report.register_rows, *report.gstr2b_rows):
+        if row.gstin not in name_by_gstin:
+            raw_name = str(row.raw.get("supplier_name") or "").strip()
+            if raw_name:
+                name_by_gstin[row.gstin] = raw_name
+
+    books_count: dict[str, int] = {}
+    grouped_problems: dict[str, list[Item]] = {}
+    for it in report.items:
+        if it.books_ref is not None:
+            books_count[it.gstin] = books_count.get(it.gstin, 0) + 1
+        if it.at_risk > ZERO or it.action is not None:
+            grouped_problems.setdefault(it.gstin, []).append(it)
+
+    executed_set = set(executed_action_ids or ())
+    rejected_set = set(rejected_action_ids or ())
+    actions_by_gstin: dict[str, list[dict[str, str]]] = {}
+    for act in proposed_actions or []:
+        aid = str(act["action_id"])
+        status = "executed" if aid in executed_set else ("rejected" if aid in rejected_set else "proposed")
+        actions_by_gstin.setdefault(str(act["gstin"]), []).append(
+            {
+                "action_id": aid,
+                "kind": str(act["kind"]),
+                "status": status,
+            }
+        )
+
+    ranked_rows: list[tuple[Decimal, str, dict]] = []
+    for gstin, pitems in grouped_problems.items():
+        cat_counts: dict[str, int] = {}
+        cat_risks: dict[str, Decimal] = {}
+        for cat in CATEGORIES:
+            cat_items = [it for it in pitems if it.category == cat]
+            if cat_items:
+                cat_counts[cat] = len(cat_items)
+                cat_risks[cat] = sum((it.at_risk for it in cat_items), ZERO)
+
+        itc_at_risk = sum((it.at_risk for it in pitems), ZERO)
+        itc_held = sum(
+            (
+                it.books_tax
+                for it in pitems
+                if it.category in ("PROBABLE_MATCH", "AMBIGUOUS_MATCH")
+                and it.action == "ask_user"
+                and it.books_tax is not None
+            ),
+            ZERO,
+        )
+        refs = list(dict.fromkeys(r for it in pitems for r in _item_refs(it)))
+        entry = {
+            "gstin": gstin,
+            "supplier_name": name_by_gstin.get(gstin),
+            "invoices": books_count.get(gstin, 0),
+            "problems": cat_counts,
+            "itc_at_risk": f"{itc_at_risk:.2f}",
+            "itc_held": f"{itc_held:.2f}",
+            "why": _why_sentence(cat_counts, cat_risks),
+            "next_step": _next_step_sentence(cat_counts, cat_risks),
+            "actions": actions_by_gstin.get(gstin, []),
+            "refs": refs,
+        }
+        ranked_rows.append((itc_at_risk, gstin, entry))
+
+    ranked_rows.sort(key=lambda r: (-r[0], r[1]))
+    suppliers = [r[2] for r in ranked_rows]
+    supplier_risk_sum = sum((r[0] for r in ranked_rows), ZERO)
+    report_at_risk = report.totals.at_risk.amount
+
+    if supplier_risk_sum != report_at_risk:
+        return {
+            "status": "error",
+            "error": {
+                "code": "totals_mismatch",
+                "message": (
+                    f"supplier at-risk sum {supplier_risk_sum:.2f} != reconcile at-risk total {report_at_risk:.2f}"
+                ),
+            },
+        }
+
+    return {
+        "status": "ok",
+        "disclaimer": REPORT_DISCLAIMER,
+        "suppliers": suppliers,
+        "supplier_count": len(suppliers),
+        "totals": {"itc_at_risk": f"{report_at_risk:.2f}"},
+        "message": (
+            "No supplier needs follow-up."
+            if not suppliers
+            else f"{len(suppliers)} {'supplier' if len(suppliers) == 1 else 'suppliers'} ranked by ITC at risk."
+        ),
+    }
+
+
+def render_suppliers_csv(suppliers: list[dict]) -> str:
+    """Render suppliers.csv with CSV formula-injection escaping on every cell (decision 19)."""
+    cols = [
+        "gstin",
+        "supplier_name",
+        "invoices",
+        "itc_at_risk",
+        "itc_held",
+        "problems",
+        "why",
+        "next_step",
+        "actions",
+        "refs",
+    ]
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(cols)
+    for s in suppliers:
+        problems_str = "; ".join(f"{k}:{v}" for k, v in s["problems"].items())
+        actions_str = "; ".join(f"{a['action_id']}:{a['kind']}:{a['status']}" for a in s["actions"])
+        row = [
+            s["gstin"],
+            s["supplier_name"] or "",
+            str(s["invoices"]),
+            s["itc_at_risk"],
+            s["itc_held"],
+            problems_str,
+            s["why"],
+            s["next_step"],
+            actions_str,
+            ";".join(s["refs"]),
+        ]
+        writer.writerow([csv_escape_cell(v) for v in row])
+    return buf.getvalue()
+
+
+def write_suppliers_csv(suppliers: list[dict], path: Path) -> None:
+    path.write_bytes(render_suppliers_csv(suppliers).encode("utf-8"))
