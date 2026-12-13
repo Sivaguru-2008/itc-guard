@@ -170,6 +170,11 @@ def verify_chain(
     db_path = Path(db_path)
     cp_path = Path(checkpoint_path) if checkpoint_path is not None else default_checkpoint_path(db_path)
 
+    with get_db_lock(db_path):
+        return _verify_chain_locked(db_path, cp_path)
+
+
+def _verify_chain_locked(db_path: Path, cp_path: Path) -> tuple[bool, int, str]:
     if not db_path.exists():
         if cp_path.exists():
             return False, 0, f"FAIL: database missing at {db_path} while external checkpoint exists"

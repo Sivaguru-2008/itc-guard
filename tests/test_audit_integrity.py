@@ -185,3 +185,36 @@ def test_crash_during_checkpoint_update_and_db_rollback_consistency(tmp_path: Pa
     assert cp_data["last_seq"] == 3
     ok2, cnt2, msg2 = verify_chain(db_path)
     assert not ok2 and cnt2 == 4 and "checkpoint mismatch" in msg2
+
+
+def test_concurrent_verify_chain_waits_for_checkpoint_update(tmp_path: Path):
+    import threading
+
+    store, db_path, _cp_path, ds_id = _seeded_store(tmp_path)
+    entered = threading.Event()
+    release = threading.Event()
+
+    def pause_before_cp():
+        entered.set()
+        assert release.wait(timeout=5)
+
+    t_log = threading.Thread(
+        target=lambda: store.log_audit(
+            "rank_suppliers", {"dataset_id": ds_id}, "ok", ds_id, _before_checkpoint_write=pause_before_cp
+        )
+    )
+    t_log.start()
+    assert entered.wait(timeout=5)
+
+    result: list[tuple[bool, int, str]] = []
+    t_ver = threading.Thread(target=lambda: result.append(verify_chain(db_path)))
+    t_ver.start()
+    # Give t_ver a brief moment to block on get_db_lock(db_path), then release log_audit to write checkpoint.
+    t_ver.join(timeout=0.05)
+    assert t_ver.is_alive()
+    release.set()
+    t_log.join(timeout=5)
+    t_ver.join(timeout=5)
+    assert len(result) == 1
+    ok, cnt, msg = result[0]
+    assert ok and cnt == 4, msg
