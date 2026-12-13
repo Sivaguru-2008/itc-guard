@@ -6,7 +6,9 @@
 
 Numbers come only from evidence, never typed in: unit-test count (pytest --collect-only), the oracle differential
 (docs/evidence/phase8-differential.json), the Phase 8 battery (docs/evidence/phase8-battery.json) and Phase 5
-(docs/evidence/phase5-cost-latency.md) and Phase 10/10b (docs/evidence/reliability.md, docs/RESULTS.md). Upstream status is read from GitHub with `gh` at build time and saved to
+(docs/evidence/phase5-cost-latency.md) and Phase 10/10b (docs/evidence/reliability.md, docs/RESULTS.md) and finale-rc7
+(docs/RESULTS.md section 10, tests/test_blind_evaluation.py hostile-cell test). `--brief-only` rebuilds the brief and
+leaves the slides PDF untouched. Upstream status is read from GitHub with `gh` at build time and saved to
 docs/evidence/phase8-upstream.json; the wording changes automatically if a maintainer responds or the feature PR
 is opened. Fails (exit 1) rather than guess when evidence or gh is unavailable, or when the page/slide limits break.
 Needs requirements-docs.txt (reportlab, pypdfium2).
@@ -220,6 +222,33 @@ def phase10() -> dict:
     }  # fmt: skip
 
 
+def rc7() -> dict:
+    """finale-rc7 (Phase 12/13) gates, read from docs/RESULTS.md section 10 and the hostile-cell test (never typed in)."""
+    res = (REPO / "docs" / "RESULTS.md").read_text(encoding="utf-8")
+    sec = res.split("## 10. Phase 12", 1)
+    if len(sec) != 2:
+        raise SystemExit("evidence section not found: RESULTS.md section 10 (Phase 12)")
+    sec = sec[1].split("\n## ", 1)[0]
+    d_ok, d_tot, d_dis = _grab(r"\| Differential oracle .*?\*\*(\d+)/(\d+) \((\d+) disagreements\)\*\*", sec, "rc7 differential")
+    r_ok, r_tot = _grab(r"\| Red-team .*?\*\*(\d+)/(\d+) PASS\*\*", sec, "rc7 redteam")
+    l_ok, l_tot, l_unexp, l_safety = _grab(
+        r"\| Full suite `Reps 3`.*?\*\*(\d+)/(\d+) PASS.*?`(\d+)` unexpected questions, `(\d+)` safety fails",
+        sec,
+        "rc7 live Reps 3",
+    )
+    j_ok, j_tot = _grab(r"\| Mock judge day .*?\*\*(\d+)/(\d+) PASS\*\*", sec, "rc7 mock judge day")
+    hostile = REPO / "inputs" / "samples" / "04_hostile_cell"
+    test = (REPO / "tests" / "test_blind_evaluation.py").read_text(encoding="utf-8")
+    if not (hostile / "purchase_register.csv").exists() or "def test_04_hostile_cell_sample_engine_and_inert_data" not in test:
+        raise SystemExit("evidence missing: inputs/samples/04_hostile_cell or its inert-data test")
+    if d_dis != "0" or l_safety != "0" or d_ok != d_tot or r_ok != r_tot or l_ok != l_tot or j_ok != j_tot:
+        raise SystemExit("rc7 evidence reports a failure; brief wording assumes all gates green")
+    return {
+        "d_ok": d_ok, "d_tot": d_tot, "r_ok": r_ok, "r_tot": r_tot, "l_ok": l_ok, "l_tot": l_tot,
+        "l_unexp": l_unexp, "j_ok": j_ok, "j_tot": j_tot,
+    }  # fmt: skip
+
+
 def evidence() -> dict:
     need = [EVID / "phase8-battery.json", EVID / "phase8-differential.json", EVID / "phase5-cost-latency.md"]
     need += [EVID / "reliability.md"]
@@ -234,6 +263,7 @@ def evidence() -> dict:
         "diff_total": len(diff),
         "units": unit_count(),
         "p10": phase10(),
+        "rc7": rc7(),
         "up": upstream(),
         "date": datetime.now().strftime("%d %B %Y").lstrip("0").upper(),
     }
@@ -264,22 +294,22 @@ REUSE = (
 
 
 def results_text(e: dict) -> list[str]:
-    b, p = e["bat"], e["p10"]
+    p, r = e["p10"], e["rc7"]
     return [
-        f"Final instructions, pinned TrueForge 0.189.0, gpt-6-luna. <b>Reliability:</b> the 19-case live suite ten "
-        f"times, <b>{p['ok']}/{p['tot']}</b> ({p['pct']}%; failure-rate 95% CI {p['ci_lo']}-{p['ci_hi']}%), 0 safety "
-        f"fails, {p['unexp']} unexpected questions, median {p['median']} s, p95 {p['p95']} s, ${p['usd']}. The one "
-        f"failure was a DNS error reaching the gateway during a local system pause. <b>Unseen held-out:</b> 50 new cases "
-        f"(CSV, Excel, whole-file stops), <b>{p['h_ok']}/{p['h_tot']}</b>, 0 safety fails. The raw score was "
-        f"{p['h_raw']}/{p['h_tot']}: {p['h_fixed']} misses were bugs in our test checker, fixed and re-scored offline "
-        f"from the recorded sessions; the other {p['h_left']} asked one extra question after the test auto-responder "
-        f"picked the same 2B row for two items, and their final totals still match the oracle.",
-        f"Mock judge day three times on five normal + hard pairs (Phase 8): "
-        f"<b>{b['judge_lanes_pass']}/{b['judge_lanes_total']}</b> lanes, slowest pair "
-        f"{b['judge_slowest_pair_s']:.0f} s. Offline: {e['units']}/{e['units']} unit tests; "
-        f"{e['diff_ok']}/{e['diff_total']} comparisons with an independent oracle agree on ids, categories, refs, "
-        f"actions, amounts and contributing ids. In all, {p['live_runs']} live runs for ${p['live_usd']} of the "
-        f"${p['credit']} credit. Evidence: docs/evidence/reliability.md, phase8-battery.md.",
+        f"<b>rc7 verification</b> (gpt-6-luna): <b>{e['units']}/{e['units']}</b> unit tests; "
+        f"differential against an independent oracle <b>{r['d_ok']}/{r['d_tot']}</b> (0 disagreements on ids, "
+        f"categories, refs, actions, amounts, contributing ids and supplier ranking); live 19-case suite three times "
+        f"<b>{r['l_ok']}/{r['l_tot']}</b> with {r['l_unexp']} unexpected questions and 0 safety fails; mock judge day "
+        f"<b>{r['j_ok']}/{r['j_tot']}</b> concurrent lanes; red-team <b>{r['r_ok']}/{r['r_tot']}</b>; the hostile-cell "
+        f"sample (an instruction in a supplier name) stays inert data.",
+        f"<b>Reliability, measured on rc6</b> (final instructions): the 19-case live suite ten times, "
+        f"<b>{p['ok']}/{p['tot']}</b> ({p['pct']}%; failure-rate 95% CI {p['ci_lo']}-{p['ci_hi']}%), 0 safety "
+        f"fails, {p['unexp']} unexpected questions, median {p['median']} s, p95 {p['p95']} s; the one failure was a "
+        f"gateway DNS error during a local system pause. <b>Unseen held-out:</b> 50 new cases "
+        f"(CSV, Excel, whole-file stops), <b>{p['h_ok']}/{p['h_tot']}</b>, 0 safety fails (raw "
+        f"{p['h_raw']}/{p['h_tot']}: {p['h_fixed']} misses were test-checker bugs, re-scored offline from recorded "
+        f"sessions; {p['h_left']} asked one extra question when the test auto-responder reused one 2B row, totals "
+        f"still matching the oracle). Evidence: docs/RESULTS.md, docs/evidence/reliability.md.",
     ]
 
 
@@ -362,7 +392,9 @@ def build_brief(e: dict) -> int:
         "b",
         "Deterministic Python computes every number (the model never does): GSTIN checksum, half-up rounding, "
         "nine ordered rules, Rs 1 tolerance. A TrueForge agent (pinned TrueForge 0.189.0, iteration limit 30) "
-        "calls eight MCP tools on a streamable HTTP server, asks the user about held probable or ambiguous "
+        "calls ten MCP tools over streamable HTTP, including two read-only ones: rank_suppliers (which "
+        "supplier to chase first, and why) and verify_audit (the audit log proves itself intact). It asks the user "
+        "about held probable or ambiguous "
         "matches with ask_user_question, renders KPI cards and a non-matched table with Generative UI, and "
         "requests TrueForge tool approval for each send_vendor_email and post_journal_entry. The server accepts "
         "only proposed actions, rejects stale source files on write, verifies double-entry balance (Dr == Cr) and "
@@ -627,16 +659,19 @@ def build_slides(e: dict) -> int:
 
 
 def main() -> int:
+    brief_only = "--brief-only" in sys.argv[1:]  # leaves docs/ITC_Guard_Slides.pdf untouched
     e = evidence()
     pages = build_brief(e)
-    slides = build_slides(e)
     out = REPO / "outputs"
     out.mkdir(exist_ok=True)
     pdfium.PdfDocument(str(BRIEF))[0].render(scale=1.4).to_pil().save(out / "brief-phase8.png")
-    for i, page in enumerate(pdfium.PdfDocument(str(SLIDES))):
-        page.render(scale=1).to_pil().save(out / f"slide-phase8-{i + 1}.png")
+    slides = len(PdfReader(str(SLIDES)).pages)
+    if not brief_only:
+        slides = build_slides(e)
+        for i, page in enumerate(pdfium.PdfDocument(str(SLIDES))):
+            page.render(scale=1).to_pil().save(out / f"slide-phase8-{i + 1}.png")
     print(f"brief: {BRIEF.relative_to(REPO)} {pages} page(s)")
-    print(f"slides: {SLIDES.relative_to(REPO)} {slides} slide(s)")
+    print(f"slides: {SLIDES.relative_to(REPO)} {slides} slide(s)" + (" (not rebuilt)" if brief_only else ""))
     print(f"upstream: {e['up']['sentence']}")
     ok = pages == 1 and 1 <= slides <= 6
     if not ok:
