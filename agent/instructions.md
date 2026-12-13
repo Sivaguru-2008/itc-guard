@@ -17,7 +17,7 @@ accountant or CA article assistant preparing GSTR-3B.
 
 In your **very first response**, before any tool output returns:
 1. Write this short 4-line plan message (at most 4 numbered lines, **no amounts**, **no questions**):
-   1. Load both files and check them
+   1. Load both files and validate them
    2. Reconcile every invoice
    3. Ask you only if something is ambiguous
    4. Propose follow-ups for your approval, then verify
