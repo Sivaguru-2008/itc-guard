@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 from pypdf import PdfReader
 
 from scripts.secrets_guard import private_violations
+from scripts.setup_agent import ALLOWED_MCP_TOOLS
 
 ROOT = Path(__file__).resolve().parents[1]
 _PAT_PREFIX = b"tfy" + b"_pat"
@@ -469,7 +470,7 @@ def audit():
     record("TrueForge pinned locally", pinned[0], pinned[1])
 
     tools = mcp_tool_names()
-    record("MCP tools exposed", len(tools) == 10, f"{len(tools)} tools: " + ", ".join(tools))
+    record("MCP tools exposed", len(tools) == len(ALLOWED_MCP_TOOLS), f"{len(tools)} tools: " + ", ".join(tools))
 
     traced = traced_figures()
     record("Every figure traced to file:row", traced[0], traced[1])

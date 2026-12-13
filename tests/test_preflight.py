@@ -325,7 +325,7 @@ def test_preflight_agent_tool_allowlist_pass_and_fail():
         )
     )
     ok, msg = preflight.check_agent_tool_allowlist(ok_agent)
-    assert ok and "13 tools match allowlist" in msg
+    assert ok and f"{len(ALLOWED_MCP_TOOLS) + 3} tools match allowlist" in msg
 
     # Enabling web_search or using @all must FAIL
     bad_ws = SimpleNamespace(

@@ -22,6 +22,7 @@ from mcp_types import ToolAnnotations
 
 from itc_guard.audit import verify_audit_status
 from itc_guard.engine import run
+from itc_guard.outcome import build_outcome
 from itc_guard.report import (
     CATEGORIES,
     REPORT_DISCLAIMER,
@@ -643,6 +644,29 @@ def create_server(
         res = {"status": "ok", "dataset_id": dataset_id, **{k: v for k, v in res.items() if k != "status"}}
         store.log_audit("rank_suppliers", args, "ok", dataset_id)
         return res
+
+    @mcp.tool(
+        description=(
+            "Read-only checklist of what was done and how it was checked, for the final 'What I did, and how "
+            "I checked it' card. Call after approvals resolve, after rank_suppliers and before verify_audit. "
+            "Returns status ('verified' or 'problem'), badge, and server-written lines to copy VERBATIM in order: "
+            "a line starting with a check mark is verified (green), with an en dash was not executed and nothing "
+            "was written (grey), with a cross failed a check (red). Writes nothing."
+        ),
+        annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True),
+    )
+    def verify_outcome(dataset_id: str) -> dict[str, Any]:
+        # Read-only like verify_audit: no audit row, so the DB file bytes do not change (Phase 18 B1).
+        try:
+            report = store.run_engine_for_dataset(dataset_id, confirmations=store.get_confirmations(dataset_id))
+        except ValueError as e:
+            return {"status": "error", "error": {"code": "invalid_confirmation", "message": str(e)}}
+        if report is None:
+            return {
+                "status": "error",
+                "error": {"code": "unknown_dataset", "message": f"unknown dataset_id {dataset_id!r}"},
+            }
+        return build_outcome(store.db_path, store.checkpoint_path, dataset_id, report)
 
     @mcp.tool(
         description=(

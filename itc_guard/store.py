@@ -19,6 +19,7 @@ import json
 import sqlite3
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -392,63 +393,148 @@ def _verify_written_tx(
         raise RuntimeError(f"post-write verification failed: unexpected kind/table {kind!r}/{table!r}")
 
 
-def verify_post_write(db_path: str | Path, dataset_id: str) -> tuple[bool, str]:
-    """Read-only post-write verification of executions, outbox/ledger balance, and audit chain."""
+@dataclass
+class ExecutionCheck:
+    """Post-write check of one executed gated action (shared by verify_post_write and verify_outcome)."""
+
+    action_id: str
+    kind: str
+    result_ref: str
+    row_problem: str | None = None  # first row-level failure, worded as verify_post_write reports it
+    audit_missing: bool = False  # no 'executed' audit entry names this action_id
+    duplicate_rows: int = 1  # outbox rows for this GSTIN / ledger rows for these item ids (must be 1)
+    gstin: str | None = None
+    debit: Decimal | None = None
+    credit: Decimal | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.row_problem is None and not self.audit_missing and self.duplicate_rows == 1
+
+
+@dataclass
+class PostWriteFindings:
+    chain_ok: bool
+    chain_msg: str
+    checks: list[ExecutionCheck] = field(default_factory=list)
+    orphan_refs: list[str] = field(default_factory=list)  # outbox/ledger rows no executed action points at
+
+
+@aggregate_precision()
+def post_write_findings(db_path: str | Path, dataset_id: str) -> PostWriteFindings:
+    """Read-only post-write checks of every executed action of a dataset (opens the DB with mode=ro).
+
+    Per executed action: execution status, result_ref, its outbox/ledger row, Dr == Cr for a reversal,
+    one 'executed' audit entry, and exactly one outbox row per vendor GSTIN / one ledger row per
+    reversed item set. Dataset-wide: the audit hash chain and outbox/ledger rows with no execution.
+    """
     db_p = Path(db_path)
     ok_chain, _cnt, chain_msg = verify_chain(db_p)
-    if not ok_chain:
-        return False, f"audit chain verification failed: {chain_msg}"
+    findings = PostWriteFindings(chain_ok=ok_chain, chain_msg=chain_msg)
+    if not db_p.exists():
+        return findings
     uri = f"{db_p.resolve().as_uri()}?mode=ro"
     with contextlib.closing(sqlite3.connect(uri, uri=True)) as conn:
         conn.row_factory = sqlite3.Row
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if not {"action_executions", "outbox", "ledger"} <= tables:
+            return findings
         execs = conn.execute(
             "SELECT action_id, kind, status, result_ref FROM action_executions WHERE dataset_id = ? ORDER BY rowid",
             (dataset_id,),
         ).fetchall()
+        audited_aids: set[str | None] = set()
+        if "audit" in tables:
+            aud_rows = conn.execute(
+                "SELECT args_json FROM audit WHERE dataset_id = ? AND outcome = 'executed' AND tool IN (?, ?)",
+                (dataset_id, "send_vendor_email", "post_journal_entry"),
+            ).fetchall()
+            audited_aids = {json.loads(r["args_json"]).get("action_id") for r in aud_rows}
+        referenced: set[str] = set()
         for ex in execs:
-            if ex["status"] != "executed":
-                return False, f"unexpected execution status {ex['status']!r} for {ex['action_id']}"
             ref = str(ex["result_ref"])
-            if ":" not in ref:
-                return False, f"malformed result_ref {ref!r} for {ex['action_id']}"
-            table, rid_s = ref.split(":", 1)
+            chk = ExecutionCheck(action_id=str(ex["action_id"]), kind=str(ex["kind"]), result_ref=ref)
+            chk.audit_missing = chk.action_id not in audited_aids
+            findings.checks.append(chk)
+            if ex["status"] != "executed":
+                chk.row_problem = f"unexpected execution status {ex['status']!r} for {ex['action_id']}"
+                continue
+            table, _, rid_s = ref.partition(":")
+            if not rid_s.isdigit():
+                chk.row_problem = f"malformed result_ref {ref!r} for {ex['action_id']}"
+                continue
             rid = int(rid_s)
+            referenced.add(f"{table}:{rid}")
             if ex["kind"] == "reversal_entry" and table == "ledger":
                 row = conn.execute(
-                    "SELECT action_id, dataset_id, amount, debit_account, credits_json FROM ledger WHERE id = ?",
+                    "SELECT action_id, dataset_id, amount, debit_account, credits_json, item_ids_json "
+                    "FROM ledger WHERE id = ?",
                     (rid,),
                 ).fetchone()
                 if row is None or row["action_id"] != ex["action_id"] or row["dataset_id"] != dataset_id:
-                    return False, f"missing or mismatched ledger row {ref}"
+                    chk.row_problem = f"missing or mismatched ledger row {ref}"
+                    continue
+                credits = json.loads(row["credits_json"])
+                chk.debit = _parse_money_str(row["amount"])
+                chk.credit = sum(
+                    (_parse_money_str(str((c or {}).get("amount", ""))) or ZERO for c in credits),
+                    ZERO,
+                )
                 ok_bal, bal_msg = check_balanced_entry(
                     {
                         "amount": row["amount"],
                         "debit": {"account": row["debit_account"], "amount": row["amount"]},
-                        "credits": json.loads(row["credits_json"]),
+                        "credits": credits,
                     }
                 )
                 if not ok_bal:
-                    return False, f"ledger row {ref} {bal_msg}"
+                    chk.row_problem = f"ledger row {ref} {bal_msg}"
+                (chk.duplicate_rows,) = conn.execute(
+                    "SELECT COUNT(*) FROM ledger WHERE dataset_id = ? AND item_ids_json = ?",
+                    (dataset_id, row["item_ids_json"]),
+                ).fetchone()
             elif ex["kind"] == "vendor_email" and table == "outbox":
                 row = conn.execute(
-                    "SELECT action_id, dataset_id, recipient, amount_at_risk FROM outbox WHERE id = ?",
+                    "SELECT action_id, dataset_id, gstin, recipient, amount_at_risk FROM outbox WHERE id = ?",
                     (rid,),
                 ).fetchone()
                 if row is None or row["action_id"] != ex["action_id"] or row["dataset_id"] != dataset_id:
-                    return False, f"missing or mismatched outbox row {ref}"
+                    chk.row_problem = f"missing or mismatched outbox row {ref}"
+                    continue
+                chk.gstin = str(row["gstin"])
                 if not row["recipient"] or _parse_money_str(row["amount_at_risk"]) is None:
-                    return False, f"invalid outbox row {ref}"
+                    chk.row_problem = f"invalid outbox row {ref}"
+                (chk.duplicate_rows,) = conn.execute(
+                    "SELECT COUNT(*) FROM outbox WHERE dataset_id = ? AND gstin = ?",
+                    (dataset_id, row["gstin"]),
+                ).fetchone()
             else:
-                return False, f"unsupported execution target {ex['kind']!r} -> {ref!r}"
-        aud_rows = conn.execute(
-            "SELECT args_json FROM audit WHERE dataset_id = ? AND outcome = 'executed' AND tool IN (?, ?)",
-            (dataset_id, "send_vendor_email", "post_journal_entry"),
-        ).fetchall()
-        audited_aids = {json.loads(r["args_json"]).get("action_id") for r in aud_rows}
-        missing_aud = [ex["action_id"] for ex in execs if ex["action_id"] not in audited_aids]
-        if missing_aud:
-            return False, f"executed action(s) missing executed audit entry: {missing_aud}"
-    return True, f"OK: {len(execs)} executed write(s) verified (outbox/ledger, Dr==Cr, audit chain)"
+                chk.row_problem = f"unsupported execution target {ex['kind']!r} -> {ref!r}"
+        for table in ("outbox", "ledger"):
+            for r in conn.execute(f"SELECT id FROM {table} WHERE dataset_id = ? ORDER BY id", (dataset_id,)):
+                if f"{table}:{r['id']}" not in referenced:
+                    findings.orphan_refs.append(f"{table}:{r['id']}")
+    return findings
+
+
+def verify_post_write(db_path: str | Path, dataset_id: str) -> tuple[bool, str]:
+    """Read-only post-write verification of executions, outbox/ledger balance, and audit chain."""
+    f = post_write_findings(db_path, dataset_id)
+    if not f.chain_ok:
+        return False, f"audit chain verification failed: {f.chain_msg}"
+    for chk in f.checks:
+        if chk.row_problem is not None:
+            return False, chk.row_problem
+    missing_aud = [chk.action_id for chk in f.checks if chk.audit_missing]
+    if missing_aud:
+        return False, f"executed action(s) missing executed audit entry: {missing_aud}"
+    for chk in f.checks:
+        if chk.duplicate_rows != 1:
+            table = "outbox" if chk.kind == "vendor_email" else "ledger"
+            return False, f"{chk.duplicate_rows} {table} rows for executed action {chk.action_id} (expected 1)"
+    if f.orphan_refs:
+        return False, f"write row(s) with no executed action: {f.orphan_refs}"
+    return True, f"OK: {len(f.checks)} executed write(s) verified (outbox/ledger, Dr==Cr, audit chain)"
 
 
 class ITCStore:

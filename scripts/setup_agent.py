@@ -35,6 +35,7 @@ ALLOWED_MCP_TOOLS = (
     "list_items",
     "explain_item",
     "rank_suppliers",
+    "verify_outcome",
     "verify_audit",
     "export_report",
     "send_vendor_email",

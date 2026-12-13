@@ -240,6 +240,7 @@ def test_phase4_mcp_tool_annotations_match_runtime_behavior(isolated_mcp):
         "list_items": (True, False, True),
         "explain_item": (True, False, True),
         "rank_suppliers": (True, False, True),
+        "verify_outcome": (True, False, True),
         "verify_audit": (True, False, True),
         "export_report": (False, False, True),
         "send_vendor_email": (False, True, True),
@@ -282,16 +283,17 @@ def test_phase4_mcp_tool_annotations_match_runtime_behavior(isolated_mcp):
     assert r2["totals"] == r1["totals"]
     assert _business_snapshot() == snap_after_rec
 
-    # Read-only tools (list_actions, list_items, explain_item, rank_suppliers, verify_audit)
+    # Read-only tools (list_actions, list_items, explain_item, rank_suppliers, verify_outcome, verify_audit)
     # never mutate business tables or export files
     out_before = list((isolated_mcp["outputs"] / ds_id).glob("*"))
     la, _, _ = asyncio.run(_call(url, "list_actions", {"dataset_id": ds_id}))
     li, _, _ = asyncio.run(_call(url, "list_items", {"dataset_id": ds_id, "category": "ALL"}))
     ei, _, _ = asyncio.run(_call(url, "explain_item", {"dataset_id": ds_id, "item_id": "PR-6"}))
     rs, _, _ = asyncio.run(_call(url, "rank_suppliers", {"dataset_id": ds_id}))
+    vo, _, _ = asyncio.run(_call(url, "verify_outcome", {"dataset_id": ds_id}))
     va, _, _ = asyncio.run(_call(url, "verify_audit", {"dataset_id": ds_id}))
     assert la["status"] == "ok" and li["status"] == "ok" and ei["status"] == "ok"
-    assert rs["status"] == "ok" and va["status"] == "intact"
+    assert rs["status"] == "ok" and vo["status"] == "verified" and va["status"] == "intact"
     assert _business_snapshot() == snap_after_rec
     assert list((isolated_mcp["outputs"] / ds_id).glob("*")) == out_before
 

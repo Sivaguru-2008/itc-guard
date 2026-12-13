@@ -62,6 +62,17 @@ def format_inr(value: Decimal) -> str:
     return f"₹{sign}{grouped}.{frac}"
 
 
+_INERT_DROP = re.compile(r"[^0-9A-Za-z .,&'()/₹-]")
+
+
+def inert_text(raw: object, limit: int = 40) -> str:
+    """Untrusted CSV text made inert for a server-written sentence: letters, digits, spaces and . , & ' ( ) / ₹ -
+    only (no markup, quotes, brackets, pipes, backticks, control characters or newlines), whitespace collapsed,
+    at most `limit` characters (cut with an ellipsis)."""
+    s = " ".join(_INERT_DROP.sub(" ", str(raw)).split())
+    return s if len(s) <= limit else s[: limit - 1].rstrip() + "…"
+
+
 def within_one_rupee(a: Decimal, b: Decimal) -> bool:
     """'Within Rs 1' is inclusive: a difference of exactly 1.00 still matches (E12)."""
     return abs(a - b) <= ONE_RUPEE
