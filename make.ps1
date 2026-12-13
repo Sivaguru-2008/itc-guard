@@ -245,15 +245,18 @@ switch ($Target) {
         }
     }
     "lint" {
-        if (-not (Get-Command ruff -ErrorAction SilentlyContinue)) {
-            Write-Output "ruff not installed; skipping lint (pip install ruff)"
+        # Prefer the project venv's ruff; fall back to one on PATH.
+        $Ruff = Join-Path $Root ".venv\Scripts\ruff.exe"
+        if (-not (Test-Path $Ruff)) { $Ruff = (Get-Command ruff -ErrorAction SilentlyContinue).Source }
+        if (-not $Ruff) {
+            Write-Output "ruff not installed; skipping lint (.venv\Scripts\python.exe -m pip install ruff)"
             exit 0
         }
         Push-Location $Root
         try {
-            ruff check .
+            & $Ruff check .
             $check = $LASTEXITCODE
-            ruff format --check .
+            & $Ruff format --check .
             $format = $LASTEXITCODE
         } finally { Pop-Location }
         if ($check -ne 0 -or $format -ne 0) { exit 1 }

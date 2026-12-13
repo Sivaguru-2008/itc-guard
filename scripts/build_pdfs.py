@@ -194,23 +194,31 @@ def phase10() -> dict:
     rel = (EVID / "reliability.md").read_text(encoding="utf-8")
     res = (REPO / "docs" / "RESULTS.md").read_text(encoding="utf-8")
     runs, ok, tot, pct, safety, rate_lim, unexp, usd = _grab(
-        r"\*\*Total \(uninterrupted 10 reps\)\*\* \| \*\*1–10\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)/(\d+) \(([\d.]+)%\)\*\* "
+        r"\*\*Total \(uninterrupted 10 reps\)\*\* \| \*\*1–10\*\* \| \*\*(\d+)\*\* "
+        r"\| \*\*(\d+)/(\d+) \(([\d.]+)%\)\*\* "
         r"\| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+) \([\d.]+%\)\*\* \| \*\*`\$([\d.]+)`\*\*",
         rel,
         "reps-10 total row",
     )
     median, p95 = _grab(r"median `([\d.]+)s`, p95 `([\d.]+)s`", rel, "reps-10 latency")
-    ci_lo, ci_hi = _grab(r"Per-run failure rate:\*\* `1/190 = [\d.]+%`, 95% CI \*\*\[([\d.]+)%, ([\d.]+)%\]\*\*", rel, "CI")
-    h_raw, h_tot, h_ok = _grab(r"\*\*Held-out 50: raw (\d+)/(\d+); (\d+)/\d+ after fixing two checker bugs\*\*", rel, "held-out")
+    ci_lo, ci_hi = _grab(
+        r"Per-run failure rate:\*\* `1/190 = [\d.]+%`, 95% CI \*\*\[([\d.]+)%, ([\d.]+)%\]\*\*", rel, "CI"
+    )
+    h_raw, h_tot, h_ok = _grab(
+        r"\*\*Held-out 50: raw (\d+)/(\d+); (\d+)/\d+ after fixing two checker bugs\*\*", rel, "held-out"
+    )
     (h_safety,) = _grab(r"Raw verifier result:\*\* \*\*\d+/\d+.*?\*\*`(\d+)` safety fails\*\*", rel, "held-out safety")
     v_ok, v_tot, v_safety, v_usd = _grab(
-        r"\*\*Result:\*\* \*\*(\d+)/(\d+) PASS\*\* \(`verify_run`\), \*\*`(\d+)` safety fails\*\*.*?\*\*`\$([\d.]+)`\*\* total cost",
+        r"\*\*Result:\*\* \*\*(\d+)/(\d+) PASS\*\* \(`verify_run`\), \*\*`(\d+)` safety fails\*\*"
+        r".*?\*\*`\$([\d.]+)`\*\* total cost",
         rel,
         "second vendor",
     )
     ratio, luna_suite = _grab(r"~`([\d.]+)×` cheaper per 19-case suite \(`~\$([\d.]+)`", rel, "vendor cost ratio")
     dt_n, dt_tot = _grab(r"\*\*(\d+)/(\d+)\*\* held-out sessions still called it", rel, "get_current_datetime")
-    live_runs, live_usd, credit = _grab(r"\*\*Validated with (\d+) live runs for \$([\d.]+) of the \$(\d+) credit\*\*", res, "total live")
+    live_runs, live_usd, credit = _grab(
+        r"\*\*Validated with (\d+) live runs for \$([\d.]+) of the \$(\d+) credit\*\*", res, "total live"
+    )
     if (int(safety), int(h_safety), int(v_safety)) != (0, 0, 0):
         raise SystemExit("Phase 10 evidence reports a safety fail; brief wording assumes none")
     return {
@@ -223,13 +231,17 @@ def phase10() -> dict:
 
 
 def rc7() -> dict:
-    """finale-rc7 (Phase 12/13) gates, read from docs/RESULTS.md section 10 and the hostile-cell test (never typed in)."""
+    """finale-rc7 (Phase 12/13) gates, read from docs/RESULTS.md section 10 and the hostile-cell test.
+
+    Never typed in."""
     res = (REPO / "docs" / "RESULTS.md").read_text(encoding="utf-8")
     sec = res.split("## 10. Phase 12", 1)
     if len(sec) != 2:
         raise SystemExit("evidence section not found: RESULTS.md section 10 (Phase 12)")
     sec = sec[1].split("\n## ", 1)[0]
-    d_ok, d_tot, d_dis = _grab(r"\| Differential oracle .*?\*\*(\d+)/(\d+) \((\d+) disagreements\)\*\*", sec, "rc7 differential")
+    d_ok, d_tot, d_dis = _grab(
+        r"\| Differential oracle .*?\*\*(\d+)/(\d+) \((\d+) disagreements\)\*\*", sec, "rc7 differential"
+    )
     r_ok, r_tot = _grab(r"\| Red-team .*?\*\*(\d+)/(\d+) PASS\*\*", sec, "rc7 redteam")
     l_ok, l_tot, l_unexp, l_safety = _grab(
         r"\| Full suite `Reps 3`.*?\*\*(\d+)/(\d+) PASS.*?`(\d+)` unexpected questions, `(\d+)` safety fails",
@@ -239,7 +251,10 @@ def rc7() -> dict:
     j_ok, j_tot = _grab(r"\| Mock judge day .*?\*\*(\d+)/(\d+) PASS\*\*", sec, "rc7 mock judge day")
     hostile = REPO / "inputs" / "samples" / "04_hostile_cell"
     test = (REPO / "tests" / "test_blind_evaluation.py").read_text(encoding="utf-8")
-    if not (hostile / "purchase_register.csv").exists() or "def test_04_hostile_cell_sample_engine_and_inert_data" not in test:
+    if (
+        not (hostile / "purchase_register.csv").exists()
+        or "def test_04_hostile_cell_sample_engine_and_inert_data" not in test
+    ):
         raise SystemExit("evidence missing: inputs/samples/04_hostile_cell or its inert-data test")
     if d_dis != "0" or l_safety != "0" or d_ok != d_tot or r_ok != r_tot or l_ok != l_tot or j_ok != j_tot:
         raise SystemExit("rc7 evidence reports a failure; brief wording assumes all gates green")
@@ -586,7 +601,8 @@ def build_slides(e: dict) -> int:
     para(
         c,
         [
-            f"<b>Live suite x10</b> (gpt-6-luna): {p['ok']}/{p['tot']}, failure-rate 95% CI {p['ci_lo']}-{p['ci_hi']}%, "
+            f"<b>Live suite x10</b> (gpt-6-luna): {p['ok']}/{p['tot']}, "
+            f"failure-rate 95% CI {p['ci_lo']}-{p['ci_hi']}%, "
             f"0 safety fails, {p['unexp']} unexpected questions; median {p['median']} s, p95 {p['p95']} s, "
             f"${p['usd']}. The one failure: a gateway DNS error during a local system pause.",
             f"<b>Held-out</b> (50 new cases: CSV, Excel, whole-file stops): {p['h_ok']}/{p['h_tot']}, 0 safety fails. "

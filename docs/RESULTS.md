@@ -175,7 +175,7 @@ Added two read-only MCP tools (`rank_suppliers`, `verify_audit`), `suppliers.csv
 
 | Gate | Scope | Result | Spend | Notes |
 |---|---|---|---:|---|
-| Unit + integration (`.\make.ps1 unit`) | 512 existing + 10 Phase 12 tests | **522/522 PASS** | — | Prompt-injection/formula-escape, DB read-only byte checks, totals equality assertion |
+| Unit + integration (`.\make.ps1 unit`) | 512 existing + 10 Phase 12 tests + 1 Phase 13 hostile-cell test | **523/523 PASS** | — | Prompt-injection/formula-escape, DB read-only byte checks, totals equality assertion, `04_hostile_cell` sample inert |
 | Differential oracle (`qa/differential.py`) | 423 cases + supplier at-risk & ordering | **423/423 (0 disagreements)** | — | `qa/judge_oracle.py` computes supplier at-risk independently |
 | Red-team (`.\make.ps1 redteam`) | 10 adversarial scenarios | **10/10 PASS** | — | Zero boundary regressions |
 | Targeted live (`c00`, `c12`) | `01_rubric_example`, 500-row `c12` | **2/2 PASS** | `$0.0162` | `c12`: `64.30s`, `0` unexpected questions, `rank_suppliers` + `verify_audit` called |
