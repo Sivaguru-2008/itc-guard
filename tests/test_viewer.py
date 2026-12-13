@@ -316,3 +316,162 @@ def test_stale_source_guard_catches_new_upload_disk_edit_and_removal(env, monkey
     # 3. Missing source file on disk triggers stale-source guard
     (inputs / reg3).unlink()
     assert "no longer in this workspace" in (ws.stale_source_reason(db, inputs, state, "judge_a", load3) or "")
+
+
+# ------------------------------------------------------------------------ Phase 17 polish + bugfix
+
+
+def test_denied_action_shows_denied_in_both_tables(env, monkeypatch):
+    import random
+
+    from streamlit.testing.v1 import AppTest
+
+    from itc_guard.gstin import make_gstin
+
+    inputs, outputs, db, call = env
+    # Build a small synthetic pair where one GSTIN has BOTH a duplicate (reversal_entry) and a missing-2B (vendor_email)
+    gstin = make_gstin(random.Random(1), "27")
+    reg_csv = (
+        "gstin,supplier_name,invoice_no,invoice_date,taxable_value,igst,cgst,sgst\n"
+        f"{gstin},Alpha Traders,INV-001,2026-10-05,10000,1800,0,0\n"
+        f"{gstin},Alpha Traders,INV-001,2026-10-05,10000,1800,0,0\n"
+        f"{gstin},Alpha Traders,INV-002,2026-10-06,5000,900,0,0\n"
+    ).encode()
+    g2b_csv = (
+        "gstin,supplier_name,invoice_no,invoice_date,taxable_value,igst,cgst,sgst\n"
+        f"{gstin},Alpha Traders,INV-001,2026-10-05,10000,1800,0,0\n"
+    ).encode()
+
+    reg, g2b = ws.save_pair(
+        inputs, "judge_a", ("purchase_register.csv", reg_csv), ("gstr2b.csv", g2b_csv), outputs / "bk"
+    )
+    ws.remember_pair(outputs / "workspaces.json", "judge_a", reg, g2b)
+    ds = call("load_month", register_file=reg, gstr2b_file=g2b)["dataset_id"]
+    actions = call("reconcile", dataset_id=ds)["proposed_actions"]
+    email = next(a for a in actions if a["kind"] == "vendor_email")
+    rev = next(a for a in actions if a["kind"] == "reversal_entry")
+
+    # Execute reversal, deny vendor email in TrueForge (no server call for denied email)
+    assert (
+        call(
+            "post_journal_entry",
+            dataset_id=ds,
+            action_id=rev["action_id"],
+            item_ids=rev["item_ids"],
+            amount=rev["amount_at_risk"],
+        )["status"]
+        == "executed"
+    )
+    approvals = {email["action_id"]: "deny", rev["action_id"]: "allow"}
+    report = ws.report_for_dataset(db, ds, [])
+
+    ranking = ws.suppliers_for_dataset(db, ds, report, approvals=approvals)
+    sup_rows = ws.supplier_rows(ranking)
+    assert len(sup_rows) == 1
+    assert sup_rows[0]["Action status"] == "Email: denied · Reversal: executed"
+    assert "proposed" not in sup_rows[0]["Action status"].lower()
+
+    act_rows = {
+        r["action_id"]: r
+        for r in ws.action_rows(ds, report, ws.executions(db, ds), ws.gated_outcomes(db, ds), Counter(), approvals)
+    }
+    assert "DENIED" in act_rows[email["action_id"]]["status"]
+    assert "EXECUTED" in act_rows[rev["action_id"]]["status"]
+    assert act_rows[email["action_id"]]["amount"] == "₹900.00"
+
+    # End-to-end Streamlit AppTest: both tables show "denied"
+    monkeypatch.setenv("ITC_OUTPUTS_DIR", str(outputs))
+    monkeypatch.setenv("ITC_DB_PATH", str(db))
+    monkeypatch.setenv("ITC_INPUTS_DIR", str(inputs))
+    monkeypatch.setattr(
+        ws,
+        "trueforge_sessions",
+        lambda base_url, since: [
+            ws.SessionView(
+                session_id="sess-1",
+                title="Test",
+                created_at="2026-12-13T10:00:00Z",
+                status="idle",
+                cost_usd=0.01,
+                duration_ms=1200,
+                turns=3,
+                lanes={"judge_a"},
+                dataset_ids={ds},
+                approvals=approvals,
+            )
+        ],
+    )
+    at = AppTest.from_file(str(REPO / "viewer" / "app.py"), default_timeout=60).run()
+    assert not at.exception, [e.value for e in at.exception]
+    tables = [t.value.to_dict(orient="records") for t in at.table]
+    sup_table = next(rows for rows in tables if rows and "Action status" in rows[0])
+    act_table = next(rows for rows in tables if rows and "action_id" in rows[0])
+    assert sup_table[0]["Action status"] == "Email: denied · Reversal: executed"
+    email_row = next(r for r in act_table if r["action_id"] == email["action_id"])
+    assert "denied" in email_row["status"].lower()
+
+
+def test_polish_labels_formatting_order_and_chrome(env, monkeypatch):
+    from decimal import Decimal
+
+    from streamlit.testing.v1 import AppTest
+
+    assert ws.inr(Decimal("1800.00")) == "₹1,800.00"
+    assert ws.inr(Decimal("123456.78")) == "₹1,23,456.78"
+    assert ws.inr(None) == "—"
+    assert ws.inr(float("nan")) == "—"
+    assert ws.inr(Decimal("NaN")) == "—"
+    assert ws.dash(None) == "—"
+    assert ws.category_label("DUPLICATE_IN_BOOKS") == "Duplicate in books"
+    assert ws.category_label("TAX_HEAD_MISMATCH") == "Tax type differs"
+    assert ws.category_label("VALUE_MISMATCH") == "Amount differs"
+    assert ws.category_label("MISSING_IN_2B") == "Not in GSTR-2B"
+    assert ws.category_label("MISSING_IN_BOOKS") == "Not in books"
+    assert ws.category_label("PROBABLE_MATCH", confirmed=True) == "Probable match (confirmed by you)"
+    assert ws.category_label("PROBABLE_MATCH", confirmed=False) == "Probable match (awaiting you)"
+    assert ws.category_label("AMBIGUOUS_MATCH") == "Ambiguous — asked you"
+    assert ws.category_label("MATCHED") == "Matched"
+
+    cfg = (REPO / ".streamlit" / "config.toml").read_text(encoding="utf-8")
+    assert 'toolbarMode = "minimal"' in cfg
+
+    inputs, outputs, db, call = env
+    reg, g2b = ws.save_pair(inputs, "judge_a", _pair("purchase_register.csv"), _pair("gstr2b.csv"), outputs / "bk")
+    ws.remember_pair(outputs / "workspaces.json", "judge_a", reg, g2b)
+    ds = call("load_month", register_file=reg, gstr2b_file=g2b)["dataset_id"]
+    confirmations = json.loads((C00 / "answers.json").read_text(encoding="utf-8"))["confirmations"]
+    call("reconcile", dataset_id=ds, confirmations=confirmations)
+    call("export_report", dataset_id=ds)
+
+    monkeypatch.setenv("ITC_OUTPUTS_DIR", str(outputs))
+    monkeypatch.setenv("ITC_DB_PATH", str(db))
+    monkeypatch.setenv("ITC_INPUTS_DIR", str(inputs))
+    monkeypatch.setenv("TRUEFORGE_BASE_URL", "http://127.0.0.1:9")
+    at = AppTest.from_file(str(REPO / "viewer" / "app.py"), default_timeout=60).run()
+    assert not at.exception, [e.value for e in at.exception]
+
+    md_all = "\n".join(str(m.value) for m in at.markdown)
+    pos_sup = md_all.index("Suppliers to chase")
+    pos_act = md_all.index("Proposed actions and their approval status")
+    pos_eff = md_all.index("ITC effect (after posted reversals)")
+    pos_cost = md_all.index("Measured time and cost")
+    assert pos_sup < pos_act < pos_eff < pos_cost
+
+    captions = " ".join(str(c.value) for c in at.caption)
+    assert "you confirmed 1 probable match (PR-6)" in captions
+    assert "from load to export, including time waiting for your approvals" in captions
+    assert "6 items" in captions
+
+    discrepancy_exp = next(e for e in at.expander if e.label == "Discrepancies by category")
+    assert not discrepancy_exp.proto.expanded
+    disc_rows = discrepancy_exp.table[0].value.to_dict(orient="records")
+    assert all(r["code"] != "MATCHED" and r["category"] != "Matched" for r in disc_rows)
+    assert all(str(r["at risk"]).startswith("₹") for r in disc_rows)
+    assert any(r["category"] == "Probable match (confirmed by you)" for r in disc_rows)
+
+    all_items_exp = next(e for e in at.expander if e.label.startswith("All items"))
+    assert not all_items_exp.proto.expanded
+    item_rows = all_items_exp.table[0].value.to_dict(orient="records")
+    for row in item_rows:
+        for val in row.values():
+            assert str(val) not in ("None", "nan", "NaN")

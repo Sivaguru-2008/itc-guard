@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import shutil
 import sqlite3
@@ -24,10 +25,12 @@ import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 from itc_guard.engine import run
+from itc_guard.normalise import format_inr
 from itc_guard.report import Report, build_supplier_ranking
 from itc_guard.store import check_balanced_entry, compute_itc_effect, compute_proposed_actions, verify_post_write
 
@@ -36,6 +39,88 @@ ALLOWED_SUFFIXES = (".csv", ".xlsx")
 GATED = ("send_vendor_email", "post_journal_entry")
 AGENT_NAME = "itc-guard"
 _BAD_NAME = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
+_MD_ESCAPE = re.compile(r"([\\`*_\[\]()#+\-.!|<>])")
+
+CATEGORY_LABELS: dict[str, str] = {
+    "DUPLICATE_IN_BOOKS": "Duplicate in books",
+    "TAX_HEAD_MISMATCH": "Tax type differs",
+    "VALUE_MISMATCH": "Amount differs",
+    "MISSING_IN_2B": "Not in GSTR-2B",
+    "MISSING_IN_BOOKS": "Not in books",
+    "PROBABLE_MATCH": "Probable match",
+    "AMBIGUOUS_MATCH": "Ambiguous — asked you",
+    "MATCHED": "Matched",
+    "INVALID_ROW": "Invalid row",
+}
+
+ACTION_KIND_LABELS: dict[str, str] = {
+    "vendor_email": "Email",
+    "reversal_entry": "Reversal",
+    "ask_user": "Ask user",
+}
+
+
+def inr(raw: Any) -> str:
+    """Format an amount as ₹ with Indian grouping and 2 decimals using Decimal; '—' for None/NaN."""
+    if raw is None or raw == "" or (isinstance(raw, float) and not math.isfinite(raw)):
+        return "—"
+    try:
+        value = raw if isinstance(raw, Decimal) else Decimal(str(raw))
+    except (InvalidOperation, ValueError):
+        return str(raw)
+    if not value.is_finite():
+        return "—"
+    return format_inr(value)
+
+
+def dash(raw: Any) -> str:
+    """Display '—' for None, empty string, or NaN/Inf."""
+    if raw is None or raw == "" or (isinstance(raw, float) and not math.isfinite(raw)):
+        return "—"
+    if isinstance(raw, Decimal) and not raw.is_finite():
+        return "—"
+    return str(raw)
+
+
+def md_escape(raw: Any) -> str:
+    """Escape Markdown metacharacters before placing untrusted file text in st.table."""
+    return _MD_ESCAPE.sub(r"\\\1", dash(raw))
+
+
+def category_label(category: str, *, confirmed: bool | None = None) -> str:
+    """Map an internal category code to its human label via CATEGORY_LABELS."""
+    if category == "PROBABLE_MATCH":
+        if confirmed is True:
+            return "Probable match (confirmed by you)"
+        if confirmed is False:
+            return "Probable match (awaiting you)"
+    return CATEGORY_LABELS.get(category, category)
+
+
+def format_confirmations_summary(confs: list[dict[str, str]], report: Report) -> str:
+    """Human-readable confirmation status naming the confirmed/rejected item ids."""
+    if not confs:
+        held = report.totals.held_pending_confirmation.item_ids if report.totals else []
+        if held:
+            noun = "match" if len(held) == 1 else "matches"
+            return f"awaiting confirmation on {len(held)} {noun} ({', '.join(held)})"
+        return "no confirmations needed"
+    items_by_id = {it.id: it for it in report.items}
+    confirmed = [str(c.get("item_id", "")) for c in confs if str(c.get("choice", "")).lower() != "none"]
+    rejected = [str(c.get("item_id", "")) for c in confs if str(c.get("choice", "")).lower() == "none"]
+    parts: list[str] = []
+    if confirmed:
+        cats = {items_by_id[iid].category for iid in confirmed if iid in items_by_id}
+        if cats == {"PROBABLE_MATCH"}:
+            noun = "probable match" if len(confirmed) == 1 else "probable matches"
+        elif cats == {"AMBIGUOUS_MATCH"}:
+            noun = "ambiguous match" if len(confirmed) == 1 else "ambiguous matches"
+        else:
+            noun = "match" if len(confirmed) == 1 else "matches"
+        parts.append(f"you confirmed {len(confirmed)} {noun} ({', '.join(confirmed)})")
+    if rejected:
+        parts.append(f"you marked {len(rejected)} as not a match ({', '.join(rejected)})")
+    return "; ".join(parts)
 
 
 # --------------------------------------------------------------------------------------------- files
@@ -259,17 +344,84 @@ def rejected_action_ids(db_path: Path, dataset_id: str) -> set[str]:
     return {str(_args(r).get("action_id")) for r in rows if _args(r).get("action_id")}
 
 
-def suppliers_for_dataset(db_path: Path, dataset_id: str, report: Report) -> dict[str, Any]:
-    """Read-only supplier ranking for the judge view."""
+def resolve_action_status(
+    aid: str,
+    executed: dict[str, Any] | set[str],
+    outcomes: dict[str, str],
+    approvals: dict[str, str] | None,
+) -> tuple[str, str]:
+    """Resolve (plain_word_status, action_table_status) from server executions + TrueForge approvals.
+
+    Used by BOTH the supplier table and the proposed-actions table so they never disagree.
+    """
+    decision = (approvals or {}).get(aid, "")
+    srv = outcomes.get(aid, "")
+    if aid in executed:
+        return "executed", "EXECUTED (approved in TrueForge)"
+    if decision == "deny":
+        return "denied", "DENIED in TrueForge (nothing written)"
+    if decision == "allow":
+        short = "rejected" if srv.startswith("rejected_") else "approved (not executed)"
+        return short, f"APPROVED, not executed (server: {srv or 'no call yet'})"
+    if decision == "requested":
+        return "awaiting approval", "PENDING: approval card waiting in TrueForge"
+    if approvals is None:
+        if srv.startswith("rejected_"):
+            return "rejected", f"NOT EXECUTED (server: {srv}; TrueForge not readable)"
+        return "not executed (TrueForge unreadable)", "NOT EXECUTED (TrueForge not readable: approval outcome unknown)"
+    if srv.startswith("rejected_"):
+        return "rejected", f"REJECTED by server ({srv})"
+    return "proposed (pending)", "PENDING: not requested yet"
+
+
+def format_supplier_actions(actions: list[dict[str, str]]) -> str:
+    """Plain-word summary for the supplier table, e.g. 'Email: denied · Reversal: executed'."""
+    if not actions:
+        return "Awaiting your confirmation"
+    return " · ".join(f"{ACTION_KIND_LABELS.get(a['kind'], a['kind'])}: {a['status']}" for a in actions)
+
+
+def suppliers_for_dataset(
+    db_path: Path,
+    dataset_id: str,
+    report: Report,
+    approvals: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Read-only supplier ranking for the judge view, using shared action-status resolution."""
     proposed = compute_proposed_actions(dataset_id, report)
-    executed_ids = set(executions(db_path, dataset_id).keys())
+    exec_map = executions(db_path, dataset_id)
+    outcomes = gated_outcomes(db_path, dataset_id)
     rejected_ids = rejected_action_ids(db_path, dataset_id)
-    return build_supplier_ranking(
+    ranking = build_supplier_ranking(
         report,
         proposed_actions=proposed,
-        executed_action_ids=executed_ids,
+        executed_action_ids=set(exec_map.keys()),
         rejected_action_ids=rejected_ids,
     )
+    if ranking.get("status") == "ok":
+        for supplier in ranking.get("suppliers", []):
+            for act in supplier.get("actions", []):
+                short, _ = resolve_action_status(act["action_id"], exec_map, outcomes, approvals)
+                act["status"] = short
+    return ranking
+
+
+def supplier_rows(ranking: dict[str, Any]) -> list[dict[str, Any]]:
+    """Format ranked suppliers into display rows for the Suppliers to chase table."""
+    return [
+        {
+            "Supplier": md_escape(s["supplier_name"] or s["gstin"]),
+            "GSTIN": s["gstin"],
+            "Invoices": s["invoices"],
+            "ITC at risk": inr(s["itc_at_risk"]),
+            "ITC held": inr(s["itc_held"]),
+            "Why": s["why"],
+            "Next step": s["next_step"],
+            "Action status": format_supplier_actions(s["actions"]),
+            "Refs": ", ".join(s["refs"]) or "—",
+        }
+        for s in ranking.get("suppliers", [])
+    ]
 
 
 def blocked_repeats(db_path: Path, dataset_id: str) -> Counter:
@@ -502,6 +654,19 @@ def _ts(iso: str) -> float:
 # ---------------------------------------------------------------------------------------- actions
 
 
+def approvals_for_dataset(sessions: list[SessionView] | None, dataset_id: str, lane: str) -> dict[str, str] | None:
+    """Combine TrueForge approval decisions for sessions matching dataset_id or lane."""
+    if sessions is None:
+        return None
+    approvals: dict[str, str] = {}
+    for s in sessions:
+        if dataset_id in s.dataset_ids or lane in s.lanes:
+            for aid, decision in s.approvals.items():
+                if approvals.get(aid) != "allow":
+                    approvals[aid] = decision
+    return approvals
+
+
 def action_rows(
     dataset_id: str,
     report: Report,
@@ -517,19 +682,7 @@ def action_rows(
     rows = []
     for act in compute_proposed_actions(dataset_id, report):
         aid = act["action_id"]
-        decision = (approvals or {}).get(aid, "")
-        if aid in executed:
-            status = "EXECUTED (approved in TrueForge)"
-        elif decision == "deny":
-            status = "DENIED in TrueForge (nothing written)"
-        elif decision == "allow":
-            status = f"APPROVED, not executed (server: {outcomes.get(aid, 'no call yet')})"
-        elif decision == "requested":
-            status = "PENDING: approval card waiting in TrueForge"
-        elif approvals is None:
-            status = "NOT EXECUTED (TrueForge not readable: approval outcome unknown)"
-        else:
-            status = "PENDING: not requested yet"
+        _, status = resolve_action_status(aid, executed, outcomes, approvals)
         rows.append(
             {
                 "action_id": aid,
@@ -537,7 +690,7 @@ def action_rows(
                 "gstin": act["gstin"],
                 "items": ", ".join(act["item_ids"]),
                 "source refs": ", ".join(act["refs"]),
-                "amount (₹)": act["amount_at_risk"],
+                "amount": inr(act["amount_at_risk"]),
                 "status": status,
                 "repeats blocked": blocked.get(aid, 0),
             }

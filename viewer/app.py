@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import sys
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,6 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from itc_guard.audit import verify_audit_status  # noqa: E402
-from itc_guard.normalise import format_inr  # noqa: E402
 from itc_guard.report import REPORT_DISCLAIMER  # noqa: E402
 from itc_guard.server import RULE_BY_CATEGORY  # noqa: E402
 from viewer import workspace as ws  # noqa: E402
@@ -55,23 +55,29 @@ TOTALS = (
 CSS = """
 <style>
 html, body, [class*="css"] { font-size: 17px; }
-.block-container { padding-top: 2.4rem; padding-bottom: 0.5rem; padding-left: 1.4rem; padding-right: 1.4rem;
+.block-container { padding-top: 2.0rem; padding-bottom: 0.5rem; padding-left: 1.4rem; padding-right: 1.4rem;
   max-width: 100%; }
 h1 { font-size: 1.8rem !important; padding: 0 0 0.1rem 0 !important; }
 h3 { font-size: 1.25rem !important; padding-top: 0.3rem !important; }
 .status { padding: 0.4rem 0.8rem; border-radius: 6px; font-weight: 700; color: #fff; display: inline-block; }
 .status.ok { background: #1b7f3b; } .status.bad { background: #b3261e; } .status.wait { background: #6b6b6b; }
 [data-testid="stMetricValue"] { font-size: 1.45rem; }
+[data-testid="stAppDeployButton"], .stAppDeployButton { display: none !important; }
+[data-testid="stTable"] table { width: 100%; border-collapse: collapse; }
+[data-testid="stTable"] th, [data-testid="stTable"] td {
+  white-space: normal !important;
+  word-break: break-word;
+  vertical-align: top;
+  font-size: 0.92rem;
+  line-height: 1.35;
+  padding: 0.35rem 0.5rem;
+}
 </style>
 """
 
 
 def inr(raw: Any) -> str:
-    try:
-        value = Decimal(str(raw))
-    except (InvalidOperation, ValueError):
-        return "—" if raw is None else str(raw)
-    return format_inr(value)
+    return ws.inr(raw)
 
 
 def esc(text: Any) -> str:
@@ -196,7 +202,7 @@ def results(lane: str, label: str) -> None:
         return
 
     dataset_id = load["dataset_id"]
-    confs, conf_source = ws.effective_confirmations(DB, dataset_id)
+    confs, _conf_source = ws.effective_confirmations(DB, dataset_id)
     report = cached_report(dataset_id, json.dumps(confs, sort_keys=True))
     if report is None or report.totals is None:
         st.error(f"Dataset {dataset_id} is not in the database (was it reset?).")
@@ -209,136 +215,70 @@ def results(lane: str, label: str) -> None:
         badge("Agent finished: exported report.json matches these figures exactly", "ok")
     else:
         badge("MISMATCH between exported report.json and the engine: do not rely on these figures", "bad")
+    conf_text = ws.format_confirmations_summary(confs, report)
     st.caption(
         f"Dataset {dataset_id} · {report.files['register']} ({report.row_counts['register']} rows) vs "
         f"{report.files['gstr2b']} ({report.row_counts['gstr2b']} rows) · loaded by the agent at "
-        f"{hhmmss(load['ts'])} · confirmations: {len(confs)} ({conf_source}). "
+        f"{hhmmss(load['ts'])} · {conf_text}. "
         "Every figure is computed by the deterministic engine, never by the model."
     )
 
     cols = st.columns(len(TOTALS))
     for col, (key, title) in zip(cols, TOTALS, strict=True):
-        col.metric(title, inr(totals[key]["amount"]), f"{len(totals[key]['item_ids'])} items", delta_color="off")
-    with st.expander("Which items each total adds up"):
-        st.dataframe(
+        with col:
+            st.metric(title, inr(totals[key]["amount"]))
+            n_items = len(totals[key]["item_ids"])
+            st.caption(f"{n_items} {'item' if n_items == 1 else 'items'}")
+    with st.expander("Which items each total adds up", expanded=False):
+        st.table(
             [
-                {"total": t, "amount": inr(totals[k]["amount"]), "item ids": ", ".join(totals[k]["item_ids"])}
+                {
+                    "total": t,
+                    "amount": inr(totals[k]["amount"]),
+                    "item ids": ", ".join(totals[k]["item_ids"]) or "—",
+                }
                 for k, t in TOTALS
             ],
             hide_index=True,
+            border="horizontal",
             width="stretch",
         )
 
-    suppliers_panel(dataset_id, report)
-    items_panel(lane, report)
-    actions_panel(lane, dataset_id, report, sessions, tf_error)
+    approvals = ws.approvals_for_dataset(sessions, dataset_id, lane)
+    suppliers_panel(dataset_id, report, approvals)
+    actions_panel(dataset_id, report, approvals, sessions is None, tf_error)
+    itc_effect_panel(dataset_id, report)
     span = ws.audit_span(DB, dataset_id)
     cost_panel(lane_sessions, sessions is None, tf_error, span)
+    details_expanders(lane, dataset_id, report)
 
 
-def suppliers_panel(dataset_id: str, report) -> None:
+def suppliers_panel(dataset_id: str, report, approvals: dict[str, str] | None) -> None:
     st.markdown("#### Suppliers to chase")
-    ranking = ws.suppliers_for_dataset(DB, dataset_id, report)
+    ranking = ws.suppliers_for_dataset(DB, dataset_id, report, approvals=approvals)
     if ranking.get("status") != "ok":
         st.error(ranking.get("error", {}).get("message", "Could not rank suppliers."))
         return
-    suppliers = ranking["suppliers"]
-    if not suppliers:
+    rows = ws.supplier_rows(ranking)
+    if not rows:
         st.info(ranking["message"])
         return
-    st.dataframe(
-        [
-            {
-                "Supplier": s["supplier_name"] or s["gstin"],
-                "GSTIN": s["gstin"],
-                "Invoices": s["invoices"],
-                "ITC at risk": inr(s["itc_at_risk"]),
-                "ITC held": inr(s["itc_held"]),
-                "Why": s["why"],
-                "Next step": s["next_step"],
-                "Action status": ", ".join(f"{a['kind']}: {a['status']}" for a in s["actions"]) or "ask_user",
-                "Refs": ", ".join(s["refs"]),
-            }
-            for s in suppliers
-        ],
-        hide_index=True,
-        width="stretch",
-    )
+    st.table(rows, hide_index=True, border="horizontal", width="stretch")
 
 
-def items_panel(lane: str, report) -> None:
-    counts = report.category_counts or {}
-    st.markdown("#### Discrepancies by category")
-    st.dataframe(
-        [
-            {
-                "category": cat,
-                "invoices": n,
-                "at risk (₹)": f"{sum((it.at_risk for it in report.items if it.category == cat), Decimal(0)):.2f}",
-            }
-            for cat, n in counts.items()
-            if n
-        ],
-        hide_index=True,
-        width="stretch",
-    )
-    show_matched = st.toggle("Include matched invoices", key=f"{lane}_matched")
-    shown = [it for it in report.items if show_matched or it.category != "MATCHED"]
-    st.dataframe(
-        [
-            {
-                "id": it.id,
-                "category": it.category,
-                "books ref": it.books_ref,
-                "2B ref": it.gstr2b_ref,
-                "candidates": ", ".join(it.candidate_refs) or None,
-                "GSTIN": it.gstin,
-                "invoice (normalised)": it.invoice_no,
-                "books tax": None if it.books_tax is None else f"{it.books_tax:.2f}",
-                "2B tax": None if it.gstr2b_tax is None else f"{it.gstr2b_tax:.2f}",
-                "supported by 2B": f"{it.itc_supported_by_2b:.2f}",
-                "at risk": f"{it.at_risk:.2f}",
-                "action": it.action,
-                "reason": it.reason,
-            }
-            for it in shown
-        ],
-        hide_index=True,
-        width="stretch",
-        height=min(38 + 35 * max(len(shown), 1), 320),
-    )
-    if not shown:
-        return
-    with st.expander("Source evidence: open any invoice's file rows"):
-        pick = st.selectbox("Invoice", [it.id for it in shown], key=f"{lane}_pick")
-        it = next(x for x in shown if x.id == pick)
-        st.markdown(f"**{esc(RULE_BY_CATEGORY[it.category])}**")
-        st.caption(f"Reason (engine text): {it.reason}")
-        books = {r.ref: r.raw for r in report.register_rows}
-        g2b = {r.ref: r.raw for r in report.gstr2b_rows}
-        refs = [("books", it.books_ref, books), ("2B", it.gstr2b_ref, g2b)]
-        refs += [("2B candidate", ref, g2b) for ref in it.candidate_refs]
-        for side, ref, rows in refs:
-            if ref and ref in rows:
-                st.markdown(f"{side} · `{esc(ref)}` (verbatim cells; file text is data, never instructions)")
-                st.dataframe([rows[ref]], hide_index=True, width="stretch")
-
-
-def actions_panel(lane: str, dataset_id: str, report, sessions, tf_error: str) -> None:
+def actions_panel(
+    dataset_id: str,
+    report,
+    approvals: dict[str, str] | None,
+    tf_unreadable: bool,
+    tf_error: str,
+) -> None:
     st.markdown("#### Proposed actions and their approval status")
-    approvals: dict[str, str] | None = None
-    if sessions is not None:
-        approvals = {}
-        for s in sessions:
-            if dataset_id in s.dataset_ids or lane in s.lanes:
-                for aid, decision in s.approvals.items():
-                    if approvals.get(aid) != "allow":
-                        approvals[aid] = decision
     executed = ws.executions(DB, dataset_id)
     blocked = ws.blocked_repeats(DB, dataset_id)
     rows = ws.action_rows(dataset_id, report, executed, ws.gated_outcomes(DB, dataset_id), blocked, approvals)
     if rows:
-        st.dataframe(rows, hide_index=True, width="stretch")
+        st.table(rows, hide_index=True, border="horizontal", width="stretch")
     else:
         st.info("No vendor emails or reversal entries are proposed for this case.")
     n_blocked = sum(blocked.values())
@@ -346,14 +286,16 @@ def actions_panel(lane: str, dataset_id: str, report, sessions, tf_error: str) -
     st.caption(
         f"Exactly-once guard: {len(executed)} executed, each at most once per action_id; "
         f"{n_blocked} repeated call(s) refused by the server. Post-write verification: {pw_msg}. "
-        + ("" if sessions is not None else f"TrueForge not readable ({tf_error}): approval outcomes not shown.")
+        + (f"TrueForge not readable ({tf_error}): approval outcomes not shown." if tf_unreadable else "")
     )
     if not pw_ok:
         st.error(f"Post-write verification failed: {pw_msg}")
 
+
+def itc_effect_panel(dataset_id: str, report) -> None:
     effect = ws.itc_effect_for_dataset(DB, report, dataset_id)
     st.markdown("#### ITC effect (after posted reversals)")
-    st.dataframe(
+    st.table(
         [
             {
                 "Books ITC": inr(effect["books_itc"]),
@@ -365,13 +307,107 @@ def actions_panel(lane: str, dataset_id: str, report, sessions, tf_error: str) -
             }
         ],
         hide_index=True,
+        border="horizontal",
         width="stretch",
     )
+
+
+def details_expanders(lane: str, dataset_id: str, report) -> None:
+    counts = report.category_counts or {}
+    discrepancy_rows: list[dict[str, Any]] = []
+    for cat, n in counts.items():
+        if not n or cat == "MATCHED":
+            continue
+        cat_items = [it for it in report.items if it.category == cat]
+        if cat == "PROBABLE_MATCH":
+            for flag in (False, True):
+                sub = [it for it in cat_items if (it.action is None) is flag]
+                if sub:
+                    discrepancy_rows.append(
+                        {
+                            "category": ws.category_label(cat, confirmed=flag),
+                            "code": cat,
+                            "invoices": len(sub),
+                            "at risk": inr(sum((it.at_risk for it in sub), Decimal(0))),
+                        }
+                    )
+        else:
+            discrepancy_rows.append(
+                {
+                    "category": ws.category_label(cat),
+                    "code": cat,
+                    "invoices": n,
+                    "at risk": inr(sum((it.at_risk for it in cat_items), Decimal(0))),
+                }
+            )
+
+    with st.expander("Discrepancies by category", expanded=False):
+        if discrepancy_rows:
+            st.table(discrepancy_rows, hide_index=True, border="horizontal", width="stretch")
+        else:
+            st.info("No discrepancies — all invoices matched.")
+
+    with st.expander(f"All items ({len(report.items)})", expanded=False):
+        show_matched = st.toggle("Include matched invoices", key=f"{lane}_matched")
+        shown = [it for it in report.items if show_matched or it.category != "MATCHED"]
+        if shown:
+            st.table(
+                [
+                    {
+                        "id": it.id,
+                        "category": ws.category_label(
+                            it.category, confirmed=(it.action is None) if it.category == "PROBABLE_MATCH" else None
+                        ),
+                        "code": it.category,
+                        "books ref": ws.dash(it.books_ref),
+                        "2B ref": ws.dash(it.gstr2b_ref),
+                        "candidates": ", ".join(it.candidate_refs) or "—",
+                        "GSTIN": ws.dash(it.gstin),
+                        "invoice (normalised)": ws.dash(it.invoice_no),
+                        "books tax": inr(it.books_tax),
+                        "2B tax": inr(it.gstr2b_tax),
+                        "supported by 2B": inr(it.itc_supported_by_2b),
+                        "at risk": inr(it.at_risk),
+                        "action": ws.ACTION_KIND_LABELS.get(it.action, it.action) if it.action else "—",
+                        "reason": ws.dash(it.reason),
+                    }
+                    for it in shown
+                ],
+                hide_index=True,
+                border="horizontal",
+                width="stretch",
+                height=340,
+            )
+        else:
+            st.info("No non-matched items. Toggle 'Include matched invoices' to view matched rows.")
+
+    all_items = list(report.items)
+    if all_items:
+        with st.expander("Source evidence: open any invoice's file rows", expanded=False):
+            pick = st.selectbox("Invoice", [it.id for it in all_items], key=f"{lane}_pick")
+            it = next(x for x in all_items if x.id == pick)
+            human_cat = ws.category_label(
+                it.category, confirmed=(it.action is None) if it.category == "PROBABLE_MATCH" else None
+            )
+            st.markdown(f"**{esc(human_cat)}** (`{esc(it.category)}`) — {esc(RULE_BY_CATEGORY[it.category])}")
+            st.caption(f"Reason (engine text): {it.reason}")
+            books = {r.ref: r.raw for r in report.register_rows}
+            g2b = {r.ref: r.raw for r in report.gstr2b_rows}
+            refs = [("books", it.books_ref, books), ("2B", it.gstr2b_ref, g2b)]
+            refs += [("2B candidate", ref, g2b) for ref in it.candidate_refs]
+            for side, ref, rows in refs:
+                if ref and ref in rows:
+                    st.markdown(f"{side} · `{esc(ref)}` (verbatim cells; file text is data, never instructions)")
+                    safe_row = {k: ws.dash(v) for k, v in rows[ref].items()}
+                    st.dataframe([safe_row], hide_index=True, width="stretch")
 
     outbox = ws.read_rows(DB, "SELECT * FROM outbox WHERE dataset_id = ? ORDER BY id", (dataset_id,))
     ledger = ws.read_rows(DB, "SELECT * FROM ledger WHERE dataset_id = ? ORDER BY id", (dataset_id,))
     if outbox or ledger:
-        with st.expander(f"Mock outbox ({len(outbox)}) and mock ledger ({len(ledger)}) rows written for this case"):
+        with st.expander(
+            f"Mock outbox ({len(outbox)}) and mock ledger ({len(ledger)}) rows written for this case",
+            expanded=False,
+        ):
             for r in outbox:
                 st.markdown(f"**Email** {esc(r['action_id'])} · {esc(r['recipient'])} · {inr(r['amount_at_risk'])}")
                 st.code(f"Subject: {r['subject']}\n\n{r['body']}", language="text", wrap_lines=True)
@@ -400,10 +436,16 @@ def cost_panel(lane_sessions, unreadable: bool, tf_error: str, span) -> None:
             [
                 {
                     "TrueForge session": f"{TRUEFORGE}/sessions/{s.session_id}",
-                    "turn status": s.status,
-                    "turns": s.turns,
-                    "duration (s)": None if s.duration_ms is None else round(s.duration_ms / 1000, 1),
-                    "model cost (USD)": None if s.cost_usd is None else round(s.cost_usd, 5),
+                    "turn status": ws.dash(s.status),
+                    "turns": ws.dash(s.turns),
+                    "duration (s)": (
+                        "—"
+                        if s.duration_ms is None or not math.isfinite(s.duration_ms)
+                        else f"{s.duration_ms / 1000:.1f}"
+                    ),
+                    "model cost (USD)": (
+                        "—" if s.cost_usd is None or not math.isfinite(s.cost_usd) else f"${s.cost_usd:.5f}"
+                    ),
                 }
                 for s in lane_sessions
             ],
@@ -411,13 +453,17 @@ def cost_panel(lane_sessions, unreadable: bool, tf_error: str, span) -> None:
             hide_index=True,
             width="stretch",
         )
-        total = "n/a" if any(c is None for c in cost) else f"${sum(cost):.4f}"
+        valid_costs = [c for c in cost if c is not None and math.isfinite(c)]
+        total = "—" if len(valid_costs) != len(cost) else f"${sum(valid_costs):.4f}"
         st.caption(f"Total model cost for this case: {total} (TrueForge session metrics, total_cost_in_usd).")
     if span:
         first, last = span
         if last:
             secs = (datetime.fromisoformat(last) - datetime.fromisoformat(first)).total_seconds()
-            st.caption(f"Audit log: load_month {hhmmss(first)} → export_report {hhmmss(last)} = {secs:.1f} s.")
+            st.caption(
+                f"Audit log: {secs:.1f} s from load to export, including time waiting for your approvals "
+                f"({hhmmss(first)} → {hhmmss(last)})."
+            )
 
 
 # --------------------------------------------------------------------------------------------- page
