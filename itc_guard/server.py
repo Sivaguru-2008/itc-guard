@@ -611,6 +611,10 @@ def create_server(
         annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True),
     )
     def rank_suppliers(dataset_id: str) -> dict[str, Any]:
+        """Rank suppliers by ITC at risk.
+
+        status 'proposed' = not executed by the server (it may have been denied in TrueForge).
+        """
         args = {"dataset_id": dataset_id}
         confirmations = store.get_confirmations(dataset_id)
         try:

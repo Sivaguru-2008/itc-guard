@@ -86,7 +86,7 @@ Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and
 
 After reconciliation and approvals finish, the final Generative UI answer and judge view show:
 1. **KPI cards & non-matched items** — exact `Decimal` totals with `file:row` refs and action outcomes.
-2. **Chase these suppliers first** — top suppliers ranked by ITC at risk (`rank_suppliers`), with server-templated `Why`, `Next step`, action status, and `suppliers.csv` export.
+2. **Chase these suppliers first** — top suppliers ranked by ITC at risk (`rank_suppliers`), with server-templated `Why`, `Next step`, action status, and `suppliers.csv` export. Action status 'proposed' = not executed by the server (it may have been denied in TrueForge).
 3. **Audit check** — one-line hash-chain and checkpoint integrity result (`verify_audit`) plus a green **Audit intact** / red **Audit broken** badge in the judge view.
 
 ## Before a demo

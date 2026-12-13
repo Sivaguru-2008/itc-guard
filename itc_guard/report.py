@@ -358,7 +358,10 @@ def build_supplier_ranking(
     executed_action_ids: set[str] | None = None,
     rejected_action_ids: set[str] | None = None,
 ) -> dict:
-    """Rank suppliers with at-risk or actionable ITC discrepancies (highest ITC at risk first, tie-break GSTIN)."""
+    """Rank suppliers with at-risk or actionable ITC discrepancies (highest ITC at risk first, tie-break GSTIN).
+
+    status 'proposed' = not executed by the server (it may have been denied in TrueForge).
+    """
     if report.totals is None:
         raise ValueError("report has no totals")
 
