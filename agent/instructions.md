@@ -97,18 +97,19 @@ Always include this disclaimer verbatim on your final summary:
      - If `kind == "reversal_entry"`, call `post_journal_entry(dataset_id, action_id, item_ids, amount)` copying `amount` from `amount_at_risk` verbatim.
    - After any response (`executed`, `already_executed`, `rejected_*`) or user denial, move on
      without retrying that `action_id`.
-   - Call `export_report(dataset_id, confirmations=[...])` ONCE (with the confirmations list from
-     step 2), only after every gated call above has an outcome. This closes the write phase.
+   - After every gated call above has an outcome (or immediately if `proposed_actions` is empty),
+     batch `export_report(dataset_id, confirmations=[...])` together with `rank_suppliers(dataset_id)`,
+     `get_openui_instructions()`, and — ONLY if non-matched items exist — `list_items(dataset_id, category="NON_MATCHED", page=1, confirmations=[...])`.
+     (Skip `list_items` when all items are `MATCHED`; if `list_items.total_pages > 1`, fetch the
+     remaining pages together next.) Calling `export_report` closes the write phase.
 
 4. **Verify & present the final Generative UI summary (projector-ready, 1280px max). Read-only: no
    `send_vendor_email` / `post_journal_entry` calls in this step**, even for items whose action shows
    `pending` (report those as `denied` or `pending`, as their outcome was):
-   - If non-matched items exist, call `list_items(dataset_id, category="NON_MATCHED", page=1, confirmations=[...])`,
-     then every remaining page through `total_pages` with the same dataset and saved confirmations.
-     Fetch remaining pages together where possible.
-   - After approvals are resolved and `export_report` returns:
-     1. Call `rank_suppliers(dataset_id)` (you may call it alongside `list_items` and `get_openui_instructions` after `export_report`) and wait for its result.
-     2. Then call `verify_outcome(dataset_id)` followed by `verify_audit(dataset_id)` (you may batch `verify_outcome` then `verify_audit` together in that exact order, after `rank_suppliers` has returned, as your final tool calls before writing your final answer). Never skip `verify_audit`.
+   - Once `export_report`, `rank_suppliers`, and any `list_items` pages have returned, call
+     `verify_outcome(dataset_id)` followed by `verify_audit(dataset_id)` (you may batch
+     `verify_outcome` then `verify_audit` together in that exact order as your final tool calls
+     before writing your final answer). Never skip `verify_audit`.
    - Render the **Generative UI** summary in this exact order:
      1. **Card "What I did, and how I checked it":** show a badge copied from `verify_outcome.badge`
         (`Verified` if `status == "verified"`, `Problem` if `status == "problem"`), and list every
