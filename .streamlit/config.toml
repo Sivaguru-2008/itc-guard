@@ -1,2 +1,29 @@
 [client]
 toolbarMode = "minimal"
+
+# Judge-view look: white cards on a light sky-blue page, sky-blue primary, pink accents (viewer/app.py CSS).
+# Option names and value formats from `streamlit config show` (Streamlit 1.68.0, [theme] section).
+[theme]
+base = "light"
+primaryColor = "#0284C7"
+backgroundColor = "#F5F9FE"
+secondaryBackgroundColor = "#EEF5FC"
+textColor = "#0F172A"
+linkColor = "#0369A1"
+linkUnderline = false
+font = "Segoe UI, Inter, sans-serif"
+headingFont = "Segoe UI, Inter, sans-serif"
+baseFontSize = 16
+baseRadius = "0.6rem"
+buttonRadius = "0.5rem"
+borderColor = "#DCE7F3"
+showWidgetBorder = true
+dataframeBorderColor = "#E4EDF7"
+dataframeHeaderBackgroundColor = "#F3F8FD"
+codeBackgroundColor = "#F1F7FD"
+codeTextColor = "#0F172A"
+metricValueFontSize = "1.55rem"
+metricValueFontWeight = 600
+blueColor = "#0284C7"
+greenColor = "#059669"
+redColor = "#E11D48"

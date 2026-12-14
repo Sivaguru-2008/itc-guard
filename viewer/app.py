@@ -52,28 +52,148 @@ TOTALS = (
     ("held_pending_confirmation", "Held for confirmation"),
 )
 
+# Presentation only. Colours: sky (primary, structure), pink (accent: active tab, step numbers, at-risk), white cards
+# on a light sky page (.streamlit/config.toml [theme]). Cards are st.container(border=True, key="card_...");
+# Streamlit adds the class "st-key-<key>" to a keyed container, which is what the selectors below target.
 CSS = """
 <style>
-html, body, [class*="css"] { font-size: 17px; }
-.block-container { padding-top: 2.0rem; padding-bottom: 0.5rem; padding-left: 1.4rem; padding-right: 1.4rem;
-  max-width: 100%; }
-h1 { font-size: 1.8rem !important; padding: 0 0 0.1rem 0 !important; }
-h3 { font-size: 1.25rem !important; padding-top: 0.3rem !important; }
-.status { padding: 0.4rem 0.8rem; border-radius: 6px; font-weight: 700; color: #fff; display: inline-block; }
-.status.ok { background: #1b7f3b; } .status.bad { background: #b3261e; } .status.wait { background: #6b6b6b; }
-[data-testid="stMetricValue"] { font-size: 1.45rem; }
+:root {
+  --sky-50: #F0F8FF; --sky-100: #E0F1FE; --sky-200: #BAE3FD; --sky-500: #0EA5E9; --sky-600: #0284C7;
+  --sky-700: #0369A1; --sky-900: #0C4A6E;
+  --pink-50: #FDF2F8; --pink-100: #FCE7F3; --pink-200: #FBCFE8; --pink-500: #EC4899; --pink-600: #DB2777;
+  --ink: #0F172A; --muted: #5B6B82; --line: #DCE7F3; --card: #FFFFFF;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(2, 132, 199, 0.06);
+}
+.block-container { padding: 1.4rem 1.6rem 1.2rem 1.6rem; max-width: 1440px; }
+header[data-testid="stHeader"] { background: transparent; height: 2.6rem; }
 [data-testid="stAppDeployButton"], .stAppDeployButton { display: none !important; }
+[data-testid="stHeaderActionElements"] { display: none !important; }
+
+/* ---------- brand bar ---------- */
+.itc-brand { display: flex; align-items: center; gap: 0.85rem; }
+.itc-logo {
+  width: 42px; height: 42px; border-radius: 11px; flex: none;
+  background: linear-gradient(140deg, var(--sky-500) 0%, var(--sky-600) 55%, var(--pink-500) 140%);
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+}
+.itc-logo svg { width: 24px; height: 24px; }
+.itc-name { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); line-height: 1.15; }
+.itc-name .itc-tag {
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: middle;
+  color: var(--pink-600); background: var(--pink-50); border: 1px solid var(--pink-200);
+  padding: 0.12rem 0.5rem; border-radius: 999px; margin-left: 0.55rem;
+}
+.itc-sub { color: var(--muted); font-size: 0.9rem; margin-top: 0.1rem; }
+.itc-rule { height: 3px; border-radius: 3px; margin: 0.8rem 0 0.9rem 0;
+  background: linear-gradient(90deg, var(--sky-500) 0%, var(--sky-200) 55%, var(--pink-200) 80%,
+    var(--pink-500) 100%); }
+.itc-notice {
+  display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.86rem; color: var(--sky-900);
+  background: var(--sky-50); border: 1px solid var(--sky-100); border-left: 3px solid var(--sky-500);
+  border-radius: 8px; padding: 0.55rem 0.8rem; margin-bottom: 0.4rem;
+}
+.itc-notice b { font-weight: 600; }
+
+/* ---------- status pills ---------- */
+.status {
+  display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.38rem 0.85rem; border-radius: 999px;
+  font-weight: 600; font-size: 0.88rem; line-height: 1.3; border: 1px solid transparent;
+}
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; background: currentColor; }
+.status.ok { color: #047857; background: #ECFDF5; border-color: #A7F3D0; }
+.status.bad { color: #BE123C; background: #FFF1F2; border-color: #FECDD3; }
+.status.wait { color: var(--sky-700); background: var(--sky-50); border-color: var(--sky-200); }
+.status.wait::before { animation: itc-pulse 1.6s ease-in-out infinite; }
+@keyframes itc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.itc-top-status { display: flex; justify-content: flex-end; }
+
+/* ---------- tabs ---------- */
+/* Streamlit 1.68 tabs: react-aria [role=tablist] > [data-testid=stTab] with a .react-aria-SelectionIndicator child */
+[data-testid="stTabs"] [role="tablist"] { gap: 0.6rem; border-bottom: 1px solid var(--line); margin-bottom: 0.4rem; }
+[data-testid="stTab"] { padding-left: 0.35rem; padding-right: 0.35rem; }
+[data-testid="stTab"] p { font-weight: 600; font-size: 0.95rem; color: var(--muted); }
+[data-testid="stTab"][aria-selected="true"] p { color: var(--sky-700); }
+[data-testid="stTab"]:hover p { color: var(--sky-600); }
+[data-testid="stTab"] .react-aria-SelectionIndicator { background-color: var(--pink-500) !important;
+  border-color: var(--pink-500) !important; }
+
+/* ---------- cards ---------- */
+[class*="st-key-card_"] { background: var(--card); box-shadow: var(--shadow); border-color: var(--line) !important;
+  border-radius: 14px !important; padding: 1.1rem 1.25rem 1.15rem 1.25rem !important; }
+.itc-step { display: flex; align-items: flex-start; gap: 0.65rem; margin: 0 0 0.15rem 0; }
+.itc-step-num {
+  width: 28px; height: 28px; border-radius: 50%; flex: none; display: inline-flex; align-items: center;
+  justify-content: center; font-weight: 700; font-size: 0.9rem; color: var(--pink-600); background: var(--pink-50);
+  border: 1px solid var(--pink-200);
+}
+.itc-step-title { font-size: 1.12rem; font-weight: 650; color: var(--ink); letter-spacing: -0.005em;
+  line-height: 28px; }
+h4 { font-size: 1.02rem !important; font-weight: 650 !important; color: var(--ink);
+  padding: 0.9rem 0 0.2rem 0 !important; }
+h4::before { content: ""; display: inline-block; width: 4px; height: 0.95em; margin-right: 0.55rem;
+  border-radius: 2px; background: var(--sky-500); vertical-align: -0.1em; }
+[data-testid="stCaptionContainer"] { color: var(--muted); }
+
+/* ---------- metrics ---------- */
+[class*="st-key-metrics_"] [data-testid="stMetric"] {
+  background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--sky-500);
+  border-radius: 12px; padding: 0.7rem 0.9rem 0.55rem 0.9rem;
+}
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] {
+  border-top-color: #059669; }
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] {
+  border-top-color: var(--pink-500); background: linear-gradient(180deg, var(--pink-50) 0%, #FFFFFF 70%); }
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(5) [data-testid="stMetric"] {
+  border-top-color: var(--pink-200); }
+[class*="st-key-metrics_"] [data-testid="stCaptionContainer"] { margin-top: -0.6rem; padding-left: 0.3rem; }
+[data-testid="stMetricLabel"] p { font-size: 0.8rem !important; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--muted); }
+[data-testid="stMetricValue"] { color: var(--ink); font-variant-numeric: tabular-nums; }
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(4) [data-testid="stMetricValue"] {
+  color: var(--pink-600); }
+
+/* ---------- tables ---------- */
+[data-testid="stTable"] { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
 [data-testid="stTable"] table { width: 100%; border-collapse: collapse; }
 [data-testid="stTable"] th, [data-testid="stTable"] td {
-  white-space: normal !important;
-  word-break: break-word;
-  vertical-align: top;
-  font-size: 0.92rem;
-  line-height: 1.35;
-  padding: 0.35rem 0.5rem;
+  white-space: normal !important; word-break: break-word; vertical-align: top;
+  font-size: 0.88rem; line-height: 1.4; padding: 0.5rem 0.65rem;
 }
+[data-testid="stTable"] thead th {
+  background: var(--sky-50); color: var(--sky-900); font-weight: 600; font-size: 0.78rem;
+  letter-spacing: 0.03em; text-transform: uppercase; border-bottom: 1px solid var(--sky-100);
+}
+[data-testid="stTable"] tbody tr:nth-child(even) td { background: #FAFCFF; }
+[data-testid="stTable"] tbody tr:hover td { background: var(--pink-50); }
+[data-testid="stTable"] td { font-variant-numeric: tabular-nums; }
+
+/* ---------- expanders, code, uploader, buttons ---------- */
+[data-testid="stExpander"] details { background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+[data-testid="stExpander"] summary:hover p { color: var(--sky-700); }
+[data-testid="stExpander"] summary p { font-weight: 600; }
+[data-testid="stCode"] pre { border: 1px solid var(--sky-100); }
+[data-testid="stFileUploaderDropzone"] { background: var(--sky-50); border: 1.5px dashed var(--sky-200); }
+[data-testid="stFileUploaderDropzone"]:hover { border-color: var(--sky-500); }
+[data-testid="stWidgetLabel"] p { font-weight: 600; }
+.stButton button[kind="primary"] { box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25); font-weight: 600; }
+.stLinkButton a { border-color: var(--pink-200) !important; color: var(--pink-600) !important; font-weight: 600; }
+.stLinkButton a:hover { background: var(--pink-50) !important; border-color: var(--pink-500) !important; }
 </style>
 """
+
+LOGO = (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" '
+    'stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 8.3-7 9.5C8 19.3 5 15.4 5 11V6z"/>'
+    '<path d="M9 12l2 2 4-4"/></svg>'
+)
+
+
+def step(num: int, title: str) -> None:
+    st.markdown(
+        f'<div class="itc-step"><span class="itc-step-num">{num}</span>'
+        f'<span class="itc-step-title">{esc(title)}</span></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def inr(raw: Any) -> str:
@@ -84,8 +204,9 @@ def esc(text: Any) -> str:
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def badge(text: str, cls: str) -> None:
-    st.markdown(f'<span class="status {cls}">{esc(text)}</span>', unsafe_allow_html=True)
+def badge(text: str, cls: str, *, right: bool = False) -> None:
+    pill = f'<span class="status {cls}">{esc(text)}</span>'
+    st.markdown(f'<div class="itc-top-status">{pill}</div>' if right else pill, unsafe_allow_html=True)
 
 
 def hhmmss(ts: str | None) -> str:
@@ -112,12 +233,26 @@ def cached_sessions(since: str | None) -> tuple[list[ws.SessionView] | None, str
 
 
 def load_files(lane: str, label: str) -> None:
-    st.markdown(f"### 1 · Load the judges' {label.lower()} files")
+    left, right = st.columns([1.25, 1], gap="medium")
+    with left, st.container(border=True, key=f"card_load_{lane}"):
+        load_step(lane, label)
+    with right, st.container(border=True, key=f"card_instr_{lane}"):
+        instruction_step(lane, label)
+
+
+def load_step(lane: str, label: str) -> None:
+    step(1, f"Load the judges' {label.lower()} files")
     st.caption("Any file names. Limits: 2 MB and 500 rows per file; the agent stops larger files with a reason.")
     c1, c2 = st.columns(2)
     reg = c1.file_uploader("Purchase Register (books) — CSV or XLSX", type=["csv", "xlsx"], key=f"{lane}_reg")
     g2b = c2.file_uploader("GSTR-2B (B2B) — CSV or XLSX", type=["csv", "xlsx"], key=f"{lane}_g2b")
-    if st.button(f"Save both files to the {label} workspace", key=f"{lane}_save", disabled=not (reg and g2b)):
+    if st.button(
+        f"Save both files to the {label} workspace",
+        key=f"{lane}_save",
+        disabled=not (reg and g2b),
+        type="primary",
+        icon=":material/upload_file:",
+    ):
         try:
             pair = ws.save_pair(
                 INPUTS, lane, (reg.name, reg.getvalue()), (g2b.name, g2b.getvalue()), OUTPUTS / "backups"
@@ -149,16 +284,21 @@ def load_files(lane: str, label: str) -> None:
             width="stretch",
         )
 
-    st.markdown(f"### 2 · Type the standard instruction in the {label} TrueForge chat")
+
+def instruction_step(lane: str, label: str) -> None:
+    step(2, f"Type the standard instruction in the {label} TrueForge chat")
+    current = ws.current_pair(STATE, INPUTS, lane)
     if current:
-        st.code(ws.instruction_for(TEMPLATE, current["register"], current["gstr2b"]), language="text")
+        st.code(ws.instruction_for(TEMPLATE, current["register"], current["gstr2b"]), language="text", wrap_lines=True)
         st.caption(
             "The same instruction as the samples (agent/standard_instruction.txt); only the two file names are "
             "filled in. Copy it with the icon on the right, paste it in this case's own chat and press Enter."
         )
     else:
         st.info("Save the two files first; the instruction to type appears here.")
-    st.link_button(f"Open a new TrueForge itc-guard chat for the {label.lower()}", NEW_CHAT)
+    st.link_button(
+        f"Open a new TrueForge itc-guard chat for the {label.lower()}", NEW_CHAT, icon=":material/open_in_new:"
+    )
     st.caption('Check the itc-guard chip above the message box: TrueForge\'s sidebar "New Chat" is not the agent.')
 
 
@@ -167,7 +307,12 @@ def load_files(lane: str, label: str) -> None:
 
 @st.fragment(run_every=3)
 def results(lane: str, label: str) -> None:
-    st.markdown("### 3 · Result")
+    with st.container(border=True, key=f"card_result_{lane}"):
+        result_body(lane, label)
+
+
+def result_body(lane: str, label: str) -> None:
+    step(3, "Result")
     load = ws.latest_load(DB, lane)
     if load is None:
         badge("Waiting for the agent to load this workspace's files", "wait")
@@ -223,12 +368,13 @@ def results(lane: str, label: str) -> None:
         "Every figure is computed by the deterministic engine, never by the model."
     )
 
-    cols = st.columns(len(TOTALS))
-    for col, (key, title) in zip(cols, TOTALS, strict=True):
-        with col:
-            st.metric(title, inr(totals[key]["amount"]))
-            n_items = len(totals[key]["item_ids"])
-            st.caption(f"{n_items} {'item' if n_items == 1 else 'items'}")
+    with st.container(key=f"metrics_{lane}"):
+        cols = st.columns(len(TOTALS))
+        for col, (key, title) in zip(cols, TOTALS, strict=True):
+            with col:
+                st.metric(title, inr(totals[key]["amount"]))
+                n_items = len(totals[key]["item_ids"])
+                st.caption(f"{n_items} {'item' if n_items == 1 else 'items'}")
     with st.expander("Which items each total adds up", expanded=False):
         st.table(
             [
@@ -475,22 +621,33 @@ def top_bar() -> None:
         audit = verify_audit_status(DB)
         if audit["status"] == "intact":
             head = audit["head_hash"] or "genesis"
-            badge(f"Audit intact · {audit['entries_checked']} entries (head {head})", "ok")
+            badge(f"Audit intact · {audit['entries_checked']} entries (head {head})", "ok", right=True)
         else:
-            badge(f"Audit broken · {audit['message']}", "bad")
+            badge(f"Audit broken · {audit['message']}", "bad", right=True)
     else:
-        badge("Audit broken: no database (run .\\make.ps1 demo-start)", "bad")
+        badge("Audit broken: no database (run .\\make.ps1 demo-start)", "bad", right=True)
 
 
 def main() -> None:
-    st.set_page_config(page_title="ITC Guard — judge view", layout="wide")
+    st.set_page_config(page_title="ITC Guard — judge view", page_icon=":material/verified_user:", layout="wide")
     st.markdown(CSS, unsafe_allow_html=True)
-    left, right = st.columns([2.2, 1], vertical_alignment="bottom")
+    left, right = st.columns([2.2, 1], vertical_alignment="center")
     with left:
-        st.title("ITC Guard — judge view")
+        st.markdown(
+            f'<div class="itc-brand"><div class="itc-logo">{LOGO}</div><div>'
+            '<div class="itc-name">ITC Guard<span class="itc-tag">Judge view</span></div>'
+            '<div class="itc-sub">GSTR-2B vs purchase register reconciliation · every figure traced to file:row</div>'
+            "</div></div>",
+            unsafe_allow_html=True,
+        )
     with right:
         top_bar()
-    st.caption(f"{REPORT_DISCLAIMER} Mock outbox and mock ledger only. Approvals happen only on TrueForge's own cards.")
+    st.markdown('<div class="itc-rule"></div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="itc-notice"><div>{esc(REPORT_DISCLAIMER)} <b>Mock outbox and mock ledger only.</b> '
+        "Approvals happen only on TrueForge's own cards.</div></div>",
+        unsafe_allow_html=True,
+    )
     tabs = st.tabs([f"{label} (inputs/{lane})" for lane, label in ws.LANES.items()])
     for tab, (lane, label) in zip(tabs, ws.LANES.items(), strict=True):
         with tab:
