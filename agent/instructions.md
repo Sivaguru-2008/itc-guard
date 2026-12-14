@@ -106,7 +106,7 @@ Always include this disclaimer verbatim on your final summary:
    - If non-matched items exist, call `list_items(dataset_id, category="NON_MATCHED", page=1, confirmations=[...])`,
      then every remaining page through `total_pages` with the same dataset and saved confirmations.
      Fetch remaining pages together where possible.
-   - After approvals are resolved and `export_report` returns, run these **sequentially** (never call `verify_outcome` or `verify_audit` in the same parallel batch as `rank_suppliers`, and never skip `verify_audit`):
+   - After approvals are resolved and `export_report` returns, run these **sequentially** (never call `verify_outcome` or `verify_audit` in the same parallel batch as `rank_suppliers`, never skip `verify_audit`, and if you need `get_openui_instructions`, call it alongside `list_items` / `rank_suppliers` before `verify_outcome` so `verify_audit` is strictly your final tool call):
      1. Call `rank_suppliers(dataset_id)` (you may call it alongside `list_items` after `export_report`) and wait for its result.
      2. Call `verify_outcome(dataset_id)` and wait for its result.
      3. Call `verify_audit(dataset_id)` as your **final tool call** (after `verify_outcome` returns) before writing your final answer.
