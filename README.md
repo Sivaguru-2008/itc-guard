@@ -25,6 +25,7 @@ cd itc-guard
 py -3 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item .env.example .env
+# Edit .env: set TFY_API_KEY and ITC_MODEL=tfy-gateway/gpt-6-luna
 npm ci --ignore-scripts --prefix tools/trueforge
 .\scripts\start_trueforge.ps1
 .\make.ps1 serve
@@ -40,6 +41,7 @@ cd itc-guard
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
+# Edit .env: set TFY_API_KEY and ITC_MODEL=tfy-gateway/gpt-6-luna
 npm ci --ignore-scripts --prefix tools/trueforge
 OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' NODE_OPTIONS=--dns-result-order=ipv4first MODEL_HTTP_CONNECT_TIMEOUT_MS=15000 MODEL_HTTP_MAX_RETRIES=5 node tools/trueforge/node_modules/@truefoundry/trueforge/dist/cli.js
 .venv/bin/python -m itc_guard.server
@@ -105,10 +107,11 @@ TrueForge's own cards. See [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 ## For judges: rubric & verification
 
 - **Complete rubric (with worked 6-invoice Excel example):** **[docs/RUBRIC.md](docs/RUBRIC.md)**
+- **Run offline unit & integration tests (534 tests):** `.\make.ps1 unit`
 - **Run all committed cases (dry-run):** `.\make.ps1 test` (writes `outputs/runs/summary-<ts>.md`
   and `.json`)
 - **Run unseen held-out cases (seeds ≥ 90000):** `.\make.ps1 heldout -N 5`
 - **Verify audit hash chain:** `.\.venv\Scripts\python -m itc_guard.audit verify`
-- **Rebuild the brief and slides PDFs from the committed evidence:** `.\.venv\Scripts\pip install -r requirements-docs.txt`, then `.\make.ps1 pdfs`
+- **Rebuild the brief and slides PDFs from the committed evidence:** `.\.venv\Scripts\python -m pip install -r requirements-docs.txt`, then `.\make.ps1 pdfs`
 - **Make a custom case:**
   `.\.venv\Scripts\python scripts\gen_case.py --name my_case --rows 120 --seed 7 --faults dup,taxhead,typo`

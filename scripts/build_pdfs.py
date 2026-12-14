@@ -264,6 +264,79 @@ def rc7() -> dict:
     }  # fmt: skip
 
 
+def rc11() -> dict:
+    """finale-rc11 (Phase 18) gates, read from docs/RESULTS.md section 11.
+
+    Never typed in.
+    """
+    res = (REPO / "docs" / "RESULTS.md").read_text(encoding="utf-8")
+    sec = res.split("## 11. Phase 18", 1)
+    if len(sec) != 2:
+        raise SystemExit("evidence section not found: RESULTS.md section 11 (Phase 18)")
+    sec = sec[1].split("\n## ", 1)[0]
+    l_ok, l_tot, l_usd, l_safety, l_unexp, l_median = _grab(
+        r"\| Full suite `Reps 3`.*?\*\*(\d+)/(\d+) PASS.*?\*\* \| `\$(\d+\.\d+)` \| "
+        r".*?`(\d+)` safety fails, `(\d+)` unexpected questions.*?median `([\d.]+) s`",
+        sec,
+        "rc11 live Reps 3",
+    )
+    h_ok, h_tot, h_usd, h_safety, h_unexp, h_wrong, h_id1, h_id2, h_net = _grab(
+        r"\| Held-out 50 .*?\*\*(\d+)/(\d+) raw PASS.*?\*\* \| `\$(\d+\.\d+)` \| "
+        r"`(\d+)` safety fails, `(\d+)` unexpected questions, \*\*`(\d+)` wrong numbers\*\*.*?"
+        r"\(`(h\d+)`, `(h\d+)` hit one `rejected_not_proposed` mistyped `dataset_id`; "
+        r"`(h\d+)` hit gateway `ECONNRESET`",
+        sec,
+        "rc11 held-out 50",
+    )
+    j_ok, j_tot = _grab(r"\| Mock judge day .*?\*\*(\d+)/(\d+) PASS\*\*", sec, "rc11 mock judge day")
+    u_ok, u_tot = _grab(r"\| Unit \+ integration .*?\*\*(\d+)/(\d+) PASS\*\*", sec, "rc11 unit tests")
+    r_ok, r_tot = _grab(r"\| Red-team .*?\*\*(\d+)/(\d+) PASS\*\*", sec, "rc11 redteam")
+    d_ok, d_tot, d_dis = _grab(
+        r"\| Differential oracle .*?\*\*(\d+)/(\d+) \((\d+) disagreements\)\*\*", sec, "rc11 differential"
+    )
+    if (
+        d_dis != "0"
+        or l_safety != "0"
+        or l_unexp != "0"
+        or h_safety != "0"
+        or h_unexp != "0"
+        or h_wrong != "0"
+        or d_ok != d_tot
+        or u_ok != u_tot
+        or r_ok != r_tot
+        or l_ok != l_tot
+        or j_ok != j_tot
+    ):
+        raise SystemExit("rc11 evidence reports an unexpected failure or disagreement")
+    per_run = float(l_usd) / int(l_tot)
+    suite_usd = float(l_usd) / 3
+    return {
+        "l_ok": l_ok,
+        "l_tot": l_tot,
+        "l_usd": l_usd,
+        "l_safety": l_safety,
+        "l_unexp": l_unexp,
+        "l_median": l_median,
+        "per_run": per_run,
+        "suite_usd": suite_usd,
+        "h_ok": h_ok,
+        "h_tot": h_tot,
+        "h_usd": h_usd,
+        "h_wrong": h_wrong,
+        "h_mistyped_n": len((h_id1, h_id2)),
+        "h_net_n": len((h_net,)),
+        "j_ok": j_ok,
+        "j_tot": j_tot,
+        "u_ok": u_ok,
+        "u_tot": u_tot,
+        "r_ok": r_ok,
+        "r_tot": r_tot,
+        "d_ok": d_ok,
+        "d_tot": d_tot,
+        "d_dis": d_dis,
+    }
+
+
 def evidence() -> dict:
     need = [EVID / "phase8-battery.json", EVID / "phase8-differential.json", EVID / "phase5-cost-latency.md"]
     need += [EVID / "reliability.md"]
@@ -279,6 +352,7 @@ def evidence() -> dict:
         "units": unit_count(),
         "p10": phase10(),
         "rc7": rc7(),
+        "rc11": rc11(),
         "up": upstream(),
         "date": datetime.now().strftime("%d %B %Y").lstrip("0").upper(),
     }
@@ -309,40 +383,35 @@ REUSE = (
 
 
 def results_text(e: dict) -> list[str]:
-    p, r = e["p10"], e["rc7"]
+    p, r = e["p10"], e["rc11"]
     return [
-        f"<b>rc7 verification</b> (gpt-6-luna): <b>{e['units']}/{e['units']}</b> unit tests; "
-        f"differential against an independent oracle <b>{r['d_ok']}/{r['d_tot']}</b> (0 disagreements on ids, "
-        f"categories, refs, actions, amounts, contributing ids and supplier ranking); live 19-case suite three times "
-        f"<b>{r['l_ok']}/{r['l_tot']}</b> with {r['l_unexp']} unexpected questions and 0 safety fails; mock judge day "
-        f"<b>{r['j_ok']}/{r['j_tot']}</b> concurrent lanes; red-team <b>{r['r_ok']}/{r['r_tot']}</b>; the hostile-cell "
-        f"sample (an instruction in a supplier name) stays inert data.",
-        f"<b>Reliability, measured on rc6</b> (final instructions): the 19-case live suite ten times, "
-        f"<b>{p['ok']}/{p['tot']}</b> ({p['pct']}%; failure-rate 95% CI {p['ci_lo']}-{p['ci_hi']}%), 0 safety "
-        f"fails, {p['unexp']} unexpected questions, median {p['median']} s, p95 {p['p95']} s; the one failure was a "
-        f"gateway DNS error during a local system pause. <b>Unseen held-out:</b> 50 new cases "
-        f"(CSV, Excel, whole-file stops), <b>{p['h_ok']}/{p['h_tot']}</b>, 0 safety fails (raw "
-        f"{p['h_raw']}/{p['h_tot']}: {p['h_fixed']} misses were test-checker bugs, re-scored offline from recorded "
-        f"sessions; {p['h_left']} asked one extra question when the test auto-responder reused one 2B row, totals "
-        f"still matching the oracle). Evidence: docs/RESULTS.md, docs/evidence/reliability.md.",
+        f"<b>Final build (finale-rc11)</b> (gpt-6-luna): <b>{e['units']}/{r['u_tot']}</b> unit tests; "
+        f"live suite ×3 <b>{r['l_ok']}/{r['l_tot']}</b>, {r['l_unexp']} unexpected questions, "
+        f"{r['l_safety']} safety fails; differential <b>{r['d_ok']}/{r['d_tot']}</b>, {r['d_dis']} disagreements; "
+        f"held-out <b>{r['h_ok']}/{r['h_tot']} raw</b> with {r['h_wrong']} wrong numbers "
+        f"({r['h_mistyped_n']} server-refused mistyped dataset IDs, {r['h_net_n']} network reset); "
+        f"median <b>{r['l_median']} s</b>; about <b>${r['per_run']:.3f}</b> per reconciliation "
+        f"(${r['l_usd']} / {r['l_tot']} runs); redteam <b>{r['r_ok']}/{r['r_tot']}</b>; "
+        f"mock judge day <b>{r['j_ok']}/{r['j_tot']}</b>. Evidence: docs/RESULTS.md (§11).",
+        f"<b>Earlier build (rc6):</b> {p['ok']}/{p['tot']} over 10 repeats, median {p['median']} s.",
     ]
 
 
 def models_brief(e: dict) -> str:
-    p = e["p10"]
+    p, r = e["p10"], e["rc11"]
+    ratio = float(p["v_usd"]) / r["suite_usd"]
     return (
         MODELS_USED + f" Second-vendor check: claude-haiku-5-5 also scored {p['v_ok']}/{p['v_tot']} with 0 safety "
-        f"fails, but at about {p['ratio']}x the cost (${p['v_usd']} vs about ${p['luna_suite']} per suite) and with "
-        f"one spurious question, so gpt-6-luna stays: the cheapest model that scores 100%."
+        f"fails, but at about {ratio:.1f}x the cost (${p['v_usd']} vs ≈ ${r['suite_usd']:.3f} per 19-case suite) "
+        f"and with one spurious question, so gpt-6-luna stays: the cheapest model that scores 100%."
     )
 
 
 def limits_brief(e: dict) -> str:
-    p = e["p10"]
     return (
-        LIMITS + f" TrueForge always mounts get_current_datetime; the instructions forbid it before load_month, yet "
-        f"{p['dt_n']}/{p['dt_tot']} held-out sessions called it (clock only; no figure uses it). If the user picks "
-        f"the same 2B row for two held items, the server rejects the set and the agent asks again."
+        LIMITS + " TrueForge always mounts get_current_datetime (instructions forbid it before load_month; clock only, "
+        "no figure uses it). If the user picks the same 2B row for two held items, the server rejects the set and the "
+        "agent asks again."
     )
 
 
