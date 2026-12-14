@@ -20,6 +20,10 @@ Give ITC Guard two distinct files for **one GSTIN (the buyer) and one month**. U
 | `purchase_register.csv` | The buyer's books: every purchase invoice they recorded |
 | `gstr2b.csv` | The B2B section of GSTR-2B: every invoice the suppliers reported |
 
+**The header must be the first row of each file.** If you download the GSTR-2B Excel from the GST
+portal, delete the title rows above the column headers before uploading; otherwise the agent stops
+with a 'missing column' message and makes no changes.
+
 Both files accept **either** canonical column names **or** GST portal column names, in any order,
 matched case-, space- and `₹`/`Rs`-insensitively:
 

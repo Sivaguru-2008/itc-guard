@@ -105,6 +105,10 @@ Reconcile purchase_register.csv against gstr2b.csv for this month.
 e.g. `Reconcile judge_a/Purchases Sept.csv against judge_a/Supplier statement.csv for this month.` The judge
 view writes this line for you; you can also type it.
 
+Presenter: if a judge brings a GSTR-2B Excel downloaded from the GST portal, delete the title rows above the
+column headers first (the header must be row 1); otherwise the agent stops with a 'missing column' message
+and makes no changes.
+
 **The two cases run in separate TrueForge sessions** and separate input folders (`inputs/judge_a`,
 `inputs/judge_b`), so they may run at the same time. Concurrent normal + hard sessions were verified in three
 mock judge days in Phase 8 (30/30 lanes; [`docs/evidence/phase8-battery.md`](evidence/phase8-battery.md)) and

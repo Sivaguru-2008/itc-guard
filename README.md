@@ -63,6 +63,9 @@ Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and
   `Trade/Legal name`, `Invoice number`, `Invoice Date`, `Taxable Value (₹)`, `Integrated Tax(₹)`,
   `Central Tax(₹)`, `State/UT Tax(₹)`, optional `Cess(₹)`), matched case-, space-, and
   `₹`/`Rs`-insensitively.
+- **Header row:** the header must be the first row of each file. If you download the GSTR-2B Excel
+  from the GST portal, delete the title rows above the column headers before uploading; otherwise
+  the agent stops with a 'missing column' message and makes no changes.
 - **Limits:** at most **500 data rows** and **2 MB** per file. Encoding: UTF-8 (BOM ok) with
   Windows-1252 (`cp1252`) fallback.
 - **Dates:** year-first (`2026-09-07`) or day-first (`07-09-2026`, `7/9/2026`, `07.09.2026`),
