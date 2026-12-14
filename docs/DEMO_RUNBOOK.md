@@ -29,7 +29,7 @@ It must end with `READY`. What it does, in order:
    (loopback only), each in the background.
 4. **Preflight** ([`scripts/preflight.py`](../scripts/preflight.py)) must print only `PASS`:
    1. Static configuration (`TRUEFORGE_BASE_URL`, `ITC_MCP_URL`, `ITC_MODEL`, `agent/instructions.md`).
-   2. MCP contract in-process (10 tools, matching annotations).
+   2. MCP contract in-process (11 tools, matching annotations).
    3. TrueForge reachable at `http://localhost:8790`.
    4. **TrueForge version pinned**: `GET /healthz` version equals `tools/trueforge/package.json`.
    5. `ITC_MODEL` answers a trivial turn through TrueForge, within 20 s (**gateway latency OK**).

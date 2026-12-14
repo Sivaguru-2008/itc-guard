@@ -407,8 +407,8 @@ def build_brief(e: dict) -> int:
         "b",
         "Deterministic Python computes every number (the model never does): GSTIN checksum, half-up rounding, "
         "nine ordered rules, Rs 1 tolerance. A TrueForge agent (pinned TrueForge 0.189.0, iteration limit 30) "
-        "calls ten MCP tools over streamable HTTP, including two read-only ones: rank_suppliers (which "
-        "supplier to chase first, and why) and verify_audit (the audit log proves itself intact). It asks the user "
+        "calls eleven MCP tools over streamable HTTP (incl. read-only rank_suppliers, verify_outcome and "
+        "verify_audit). It asks the user "
         "about held probable or ambiguous "
         "matches with ask_user_question, renders KPI cards and a non-matched table with Generative UI, and "
         "requests TrueForge tool approval for each send_vendor_email and post_journal_entry. The server accepts "

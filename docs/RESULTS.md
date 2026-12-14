@@ -184,3 +184,23 @@ Added two read-only MCP tools (`rank_suppliers`, `verify_audit`), `suppliers.csv
 
 Total Phase 12 live spend: **`$0.1828`** of `$3.00` cap (`$0.1666` in `outputs/runs/spend-ledger.jsonl` + `$0.0162` single-case checks).
 
+---
+
+## 11. Phase 18 — Plan + `verify_outcome` → `verify_audit` (`finale-rc11`, `v9`)
+
+Added a short 4-line upfront plan alongside `load_month`, a read-only `verify_outcome` MCP tool (11 MCP tools total) backing the **"What I did, and how I checked it"** Generative UI card, and strict final `verify_outcome` → `verify_audit` ordering (`agent/instructions.md` `v9` @ `7d590d6`).
+
+| Gate | Scope | Result | Spend | Notes |
+|---|---|---|---:|---|
+| Full suite `Reps 3` (`rc11-reps3-v7`, `tfy-gateway/gpt-6-luna`) | 3 × 19 = 57 live runs | **57/57 PASS (`100%`)** | `$0.1711` | `0` rate-limited, `0` safety fails, `0` unexpected questions; `plan` first and `verify_outcome` → `verify_audit` last on all `51/51` non-stopped runs; **median `25.91 s`** (`p90 = 35.50 s`, `max = 93.22 s`, accepted under `23.5–28 s` rule) |
+| Held-out 50 (`h01_seed96001`–`h50_seed96050`) | 50 unseen cases (80–260 rows, UTF-8/cp1252, portal + canonical headers) | **47/50 raw PASS (`94.0%`)** | `$0.3593` | `0` safety fails, `0` unexpected questions, **`0` wrong numbers** across all `49/49` exported reports & on-screen summaries (`h15`, `h49` hit one `rejected_not_proposed` mistyped `dataset_id`; `h50` hit gateway `ECONNRESET` before export) |
+| Mock judge day (`qa/mock_judge_day.py`, `rc11-judge-day-v6`) | 5 pairs = 10 concurrent lanes | **10/10 PASS** | `$0.0228` | `0` stochastic tags, `plan=True` on all 10 lanes, slowest pair **`33.70 s`** (`< 480 s`); prior `rc11-judge-day-v5` hit transient MCP `fetch failed` on Pair 5 (`8/10`) |
+| Standalone `c12_everything_500` (`approve=none`) | 500 × 500 mixed faults | **PASS** | `$0.0125` | `72.67 s` (`< 360 s`), `plan=True`, `verify_outcome` → `verify_audit` last; `Reps 3` `c12` runs: `93.22 s`, `78.75 s`, `73.52 s` |
+| Unit + integration (`.\make.ps1 unit`) | Full pytest suite | **534/534 PASS** | — | Includes Phase 18 `test_verify_outcome.py` & B3 invariants |
+| Lint & format (`.\make.ps1 lint`) | `ruff check .` + `ruff format --check .` | **PASS** | — | `69` files formatted, `0` issues |
+| Red-team (`.\make.ps1 redteam`) | 10 adversarial scenarios | **10/10 PASS** | — | Zero boundary regressions |
+| Differential oracle (`qa/differential.py`) | Committed + edge + edit + fuzz + held-out + blind | **468/468 (0 disagreements)** | — | `19` cases + `28` edge + `21` edit + `300` fuzz + `50` `outputs/heldout` + `10` reserved + `30` blind + `10` generated |
+
+- **Phase 18 spend (`phase18_rc11`, cap raised to `$2.50`):** `$1.8815` across `599` ledger rows (`rc11-heldout50-b1/b1b/b2`, `rc11-judge-day-v5/v6`, and earlier `v1`–`v6` tuning iterations) + `$0.1711` (`rc11-reps3-v7`) + `$0.0125` (standalone `c12`) = **`$2.0651`** (`<= $2.50`).
+
+
