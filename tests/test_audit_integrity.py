@@ -218,3 +218,24 @@ def test_concurrent_verify_chain_waits_for_checkpoint_update(tmp_path: Path):
     assert len(result) == 1
     ok, cnt, msg = result[0]
     assert ok and cnt == 4, msg
+
+
+def test_write_checkpoint_atomic_retries_transient_permission_error(tmp_path: Path, monkeypatch):
+    from itc_guard import audit as audit_mod
+
+    cp = tmp_path / "itc.db.audit_checkpoint.json"
+    real_replace = audit_mod.os.replace
+    calls = 0
+
+    def flaky_replace(src, dst):
+        nonlocal calls
+        calls += 1
+        if calls <= 2:
+            raise PermissionError(5, "Access is denied")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(audit_mod.os, "replace", flaky_replace)
+    monkeypatch.setattr(audit_mod.time, "sleep", lambda _s: None)
+    audit_mod.write_checkpoint_atomic(cp, last_seq=1, last_hash="a" * 64, dataset_id=None, ts="2026-12-14T00:00:00Z")
+    assert calls == 3
+    assert json.loads(cp.read_text(encoding="utf-8"))["last_seq"] == 1

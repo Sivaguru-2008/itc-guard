@@ -23,6 +23,7 @@ import re
 import sqlite3
 import sys
 import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -120,7 +121,18 @@ def write_checkpoint_atomic(
         fh.write(json.dumps(body, sort_keys=True, indent=2) + "\n")
         fh.flush()
         os.fsync(fh.fileno())
-    os.replace(tmp, cp)
+    # Windows raises PermissionError (WinError 5/32) when another reader (e.g. the Streamlit viewer or AV)
+    # holds cp open during the replace; retry briefly before failing.
+    for attempt in range(15):
+        try:
+            os.replace(tmp, cp)
+            return
+        except PermissionError:
+            if attempt == 14:
+                with contextlib.suppress(OSError):
+                    tmp.unlink()
+                raise
+            time.sleep(0.02 * (attempt + 1))
 
 
 def append_audit_with_meta(
