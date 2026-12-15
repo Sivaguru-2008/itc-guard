@@ -221,6 +221,14 @@ Makefile or make.ps1
 27. A valid header with zero records is a valid dataset side. Zero bytes or no header still stops, as do malformed inputs and existing size, required-column and row limits.
 28. The final on-screen message lists every non-matched item, category, source refs, amount at risk and action, including denied or pending actions. Paginate long lists at 1280 px.
 
+### Phase 25 lead decision
+
+29. Title rows above the header are skipped. The header is the first of the first 10 non-blank records,
+    tried alone and then merged with the record below it (the lower cell unless it is blank), that holds
+    every required column; this reads the GST portal's two-row GSTR-2B header. Records above it are not
+    items and do not count toward 500. With no complete header in that window, the file stops with
+    `missing_column`, naming what the closest candidate lacks. Excel row numbers are unchanged.
+
 ### Engineer's choices, confirmed (Phase 2b, decision 21)
 
 Cases the spec and decisions 1–11 do not settle. The rubric (`docs/RUBRIC.md`) states each one.
@@ -259,7 +267,7 @@ Cases the spec and decisions 1–11 do not settle. The rubric (`docs/RUBRIC.md`)
   a date with a time part is not a date.
 - E18. Reasons are engine text only and never quote a CSV cell (prompt-injection safety); normalised
   invoice numbers (letters and digits only) and refs may appear in them.
-- E19. Reading: the first non-blank record is the header and Excel row numbers count records, so a
+- E19. Reading: the header is found as in decision 29 (normally the first non-blank record) and Excel row numbers count records, so a
   quoted cell spanning lines is one row. Short rows read missing cells as blank; a repeated header
   name uses its first column.
 - E20. A confirmed `PROBABLE_MATCH` or `AMBIGUOUS_MATCH` keeps its category, has
