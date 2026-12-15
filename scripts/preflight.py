@@ -151,6 +151,27 @@ def check_agent_tool_allowlist(agent: Any) -> tuple[bool, str]:
     return True, f"{len(derived)} tools match allowlist: {', '.join(derived)}"
 
 
+RESILIENCE_PRELOAD = REPO / "scripts" / "trueforge_resilience.cjs"
+
+
+def running_trueforge_cmdlines() -> list[str] | None:
+    """Command lines of running node processes that run TrueForge's dist/cli.js; None if they cannot be read."""
+    try:
+        if sys.platform == "win32":
+            cmd = [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { $_.CommandLine }",
+            ]
+        else:
+            cmd = ["ps", "-eo", "args"]
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return [ln for ln in out.splitlines() if "trueforge" in ln.lower() and "cli.js" in ln]
+
+
 def _add(results: list[dict[str, str]], name: str, status: str, detail: str) -> None:
     if status not in ("PASS", "FAIL", "SKIP"):
         raise ValueError(f"invalid status {status!r}")
@@ -421,12 +442,15 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
     uses_npx = any("npx" in ln for ln in code_lines)
     # Model connect timeout/retries raised so a short gateway blip does not end the turn (Phase 8, c13).
     has_retry = "MODEL_HTTP_CONNECT_TIMEOUT_MS" in start_ps1 and "MODEL_HTTP_MAX_RETRIES" in start_ps1
-    launcher_ok = (has_env_ipv4 or has_script_ipv4) and has_allowlist and has_retry and not uses_npx
+    # DNS + dropped-connection retries (scripts/trueforge_resilience.cjs, preloaded with node -r).
+    has_preload = RESILIENCE_PRELOAD.name in start_ps1 and RESILIENCE_PRELOAD.is_file()
+    launcher_ok = (has_env_ipv4 or has_script_ipv4) and has_allowlist and has_retry and has_preload and not uses_npx
     launcher_detail = (
         f"env_ipv4={'yes' if has_env_ipv4 else 'no'}, "
         f"script_ipv4={'yes' if has_script_ipv4 else 'no'}, "
         f"allowlist={'yes' if has_allowlist else 'no'}, "
         f"model_retry={'yes' if has_retry else 'no'}, "
+        f"net_retry_preload={'yes' if has_preload else 'no'}, "
         f"npx={'yes' if uses_npx else 'no'}"
     )
     _add(
@@ -435,6 +459,23 @@ def run_preflight(argv: list[str] | None = None) -> tuple[int, dict[str, Any]]:
         "PASS" if launcher_ok else "FAIL",
         launcher_detail,
     )
+
+    # 5b. The TrueForge that is running now was started with the preload (one started before it has no retries).
+    if not tf_ok:
+        _add(results, "TrueForge network retries loaded", "SKIP", "NOT CHECKED (TrueForge not running)")
+    else:
+        cmdlines = running_trueforge_cmdlines()
+        if cmdlines is None:
+            _add(results, "TrueForge network retries loaded", "SKIP", "NOT CHECKED (process list unreadable)")
+        else:
+            loaded = any(RESILIENCE_PRELOAD.name in c for c in cmdlines)
+            _add(
+                results,
+                "TrueForge network retries loaded",
+                "PASS" if loaded else "FAIL",
+                f"{len(cmdlines)} TrueForge process(es); preload {'present' if loaded else 'MISSING'}"
+                + ("" if loaded else ": restart TrueForge with .\\make.ps1 demo-start (it runs start_trueforge.ps1)"),
+            )
 
     # 6. Local DB clean
     if args.keep_state:

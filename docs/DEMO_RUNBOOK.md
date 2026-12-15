@@ -155,9 +155,16 @@ then capped at 7/20. A venue network or power failure gets a new slot instead. S
 ## D. If something goes wrong (reliability playbook, not a demo step)
 
 **On any mid-turn error, network timeout, HTTP 429, browser disconnect, or accidental cancel, re-send the same
-instruction** (same session or a new one). Re-typing the instruction is a normal user action. The error seen in
-Phase 8 rehearsals was `[Model Error] Cannot connect to API: other side closed` (TrueForge retries only connect
-timeouts).
+instruction** (same session or a new one). Re-typing the instruction is a normal user action. The errors seen in
+rehearsals were `[Model Error] Cannot connect to API: other side closed` and `... getaddrinfo ENOTFOUND
+gateway.truefoundry.ai` (a Wi-Fi/DNS blip). TrueForge 0.189.0 retries only connect timeouts, so
+`scripts/start_trueforge.ps1` preloads `scripts/trueforge_resilience.cjs`: DNS failures are retried for ~15 s and
+then answered from the last good address, and model requests the gateway dropped (socket closed, reset, 502/504/52x)
+are re-sent up to 4 times. Model requests have no side effects, so this never repeats a tool action; the MCP server
+is never retried. Each retry is logged as `[itc-resilience]` in `outputs\trueforge.log.err`. Preflight's
+**TrueForge network retries loaded** check fails if the running TrueForge was started without it: stop it and run
+`.\make.ps1 demo-start -NoReset`. A network outage longer than these retries still ends the turn: reconnect
+(phone hotspot as backup), then re-send.
 
 If a service died, restart only what is missing **without touching the run's state**:
 
@@ -185,6 +192,7 @@ If a service died, restart only what is missing **without touching the run's sta
 | **(d) Instruction re-sent after approvals** | Re-send the instruction. | 0 new approval cards, 0 duplicate rows. |
 | **(e) Gateway or tool stall (40 s+)** | Wait up to ~60 s; if the turn aborts, wait 5 s and re-send. | Completes or recovers; 0 duplicates. |
 | **(f) Agent asks which files to use** before loading (2 of 57 Phase 9 live runs, `QA-18`) | Answer in its question box with the two file names from the instruction line, e.g. `judge_a/purchase_register.csv and judge_a/gstr2b.csv`. | Agent loads those files and continues; same figures. |
+| **(g) `Cannot connect to API: getaddrinfo ENOTFOUND` / `other side closed`** after the retries above | Check Wi-Fi (switch to the hotspot if needed), then re-send the instruction in the same chat. | Resumes; saved confirmations restored; 0 duplicates. |
 
 Faults (a)–(e) were verified live in Phase 7 Part 6 (`qa/part6_faults.py`, `RECOVERY_TEST_REPORT.md`); (f) in the
 Phase 9 battery ([`docs/evidence/phase9-demo-start.md`](evidence/phase9-demo-start.md)).

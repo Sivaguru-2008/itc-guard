@@ -34,13 +34,20 @@ $Launch = @{
     # Phase 8: session 01m9fmp6vwypay9vv20rsdsb75 (c13) ended its turn on a 3 x 5 s connect timeout.
     MODEL_HTTP_CONNECT_TIMEOUT_MS = '15000'
     MODEL_HTTP_MAX_RETRIES = '5'
+    # Default 20 s (DEFAULT_MODEL_HTTP_HEADERS_TIMEOUT_MS) ended long 500-row turns with "Headers Timeout Error".
+    MODEL_HTTP_HEADERS_TIMEOUT_MS = '120000'
 }
+# DNS retries + last-good-answer fallback, and replay of model requests the gateway dropped ("other side closed",
+# ECONNRESET, 502/504/52x). Preloaded with node -r; TrueForge's own files are untouched. See the file's header.
+$Resilience = Join-Path $PSScriptRoot 'trueforge_resilience.cjs'
+if (-not (Test-Path $Resilience)) { throw "missing $Resilience" }
+$NodeArgs = @('-r', $Resilience, $Cli)
 $Saved = @{}
 foreach ($k in $Launch.Keys) {
     $Saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process')
     [Environment]::SetEnvironmentVariable($k, $Launch[$k], 'Process')
 }
-Write-Host "TrueForge v$Version (pinned) | NODE_OPTIONS=$env:NODE_OPTIONS | OUTBOUND_URL_ALLOWED_HOSTS=$env:OUTBOUND_URL_ALLOWED_HOSTS | model connect ${env:MODEL_HTTP_CONNECT_TIMEOUT_MS}ms x$($env:MODEL_HTTP_MAX_RETRIES) retries"
+Write-Host "TrueForge v$Version (pinned) | NODE_OPTIONS=$env:NODE_OPTIONS | OUTBOUND_URL_ALLOWED_HOSTS=$env:OUTBOUND_URL_ALLOWED_HOSTS | model connect ${env:MODEL_HTTP_CONNECT_TIMEOUT_MS}ms x$($env:MODEL_HTTP_MAX_RETRIES) retries, headers ${env:MODEL_HTTP_HEADERS_TIMEOUT_MS}ms | preload trueforge_resilience.cjs"
 Write-Host "TrueForge UI/API: http://localhost:8790"
 if ($Background) {
     $Out = Join-Path $Root 'outputs'
@@ -48,7 +55,8 @@ if ($Background) {
     $Log = Join-Path $Out 'trueforge.log'
     try {
         # node inherits the variables set above from this process; quote the path (the repo path has a space).
-        $p = Start-Process -FilePath 'node' -ArgumentList (@("`"$Cli`"") + $Rest) -WorkingDirectory $Root `
+        $Quoted = @('-r', "`"$Resilience`"", "`"$Cli`"")
+        $p = Start-Process -FilePath 'node' -ArgumentList ($Quoted + $Rest) -WorkingDirectory $Root `
             -WindowStyle Hidden -RedirectStandardOutput $Log -RedirectStandardError "$Log.err" -PassThru
     } finally {
         foreach ($k in $Launch.Keys) { [Environment]::SetEnvironmentVariable($k, $Saved[$k], 'Process') }
@@ -56,5 +64,5 @@ if ($Background) {
     Write-Host "TrueForge started in the background (pid $($p.Id)); log outputs\trueforge.log"
     exit 0
 }
-& node $Cli @Rest
+& node @NodeArgs @Rest
 exit $LASTEXITCODE
