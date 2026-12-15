@@ -1,6 +1,6 @@
 # ITC Guard — TrueForge & MCP Integration Report (Phase 6 + Phase 4/7 Remediation)
 
-**Test Suites:** [`tests/test_mcp_integration.py`](tests/test_mcp_integration.py), [`tests/test_server.py`](tests/test_server.py), [`tests/test_setup_agent.py`](tests/test_setup_agent.py), [`tests/test_preflight.py`](tests/test_preflight.py), [`tests/test_runner_rate_limit.py`](tests/test_runner_rate_limit.py)
+**Test Suites:** [`tests/test_mcp_integration.py`](../../tests/test_mcp_integration.py), [`tests/test_server.py`](../../tests/test_server.py), [`tests/test_setup_agent.py`](../../tests/test_setup_agent.py), [`tests/test_preflight.py`](../../tests/test_preflight.py), [`tests/test_runner_rate_limit.py`](../../tests/test_runner_rate_limit.py)
 
 ---
 
@@ -8,7 +8,7 @@
 
 - **Live Multi-Turn LLM Execution Status:** **BLOCKED** (LLM/TrueForge API credits unavailable; zero LLM calls executed during the remediation sprint).
 - **Tool Annotation & Contract Alignment (Phase 4 Remediated):**
-  - Verified in [`test_phase4_mcp_tool_annotations_match_runtime_behavior`](tests/test_mcp_integration.py):
+  - Verified in [`test_phase4_mcp_tool_annotations_match_runtime_behavior`](../../tests/test_mcp_integration.py):
     - `load_month` & `reconcile`: `read_only_hint=False, destructive_hint=False, idempotent_hint=True` (corrected from prior `read_only_hint=True` since both persist dataset/confirmation state in SQLite).
     - `list_actions`, `list_items`, `explain_item`: `read_only_hint=True, destructive_hint=False, idempotent_hint=True`.
     - `export_report`: `read_only_hint=False, destructive_hint=False, idempotent_hint=True`.

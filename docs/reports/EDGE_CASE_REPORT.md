@@ -1,6 +1,6 @@
 # ITC Guard — Adversarial & Edge-Case Report (Phase 4)
 
-**Test Suite:** [`tests/test_adversarial_edge_cases.py`](tests/test_adversarial_edge_cases.py)  
+**Test Suite:** [`tests/test_adversarial_edge_cases.py`](../../tests/test_adversarial_edge_cases.py)  
 **Result:** **16 / 16 test functions passed** (`3.92s`), zero unhandled crashes, with **3 confirmed parser/normaliser edge-case defects** documented below.
 
 ---

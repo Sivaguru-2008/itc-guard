@@ -24,19 +24,19 @@
 
 | # | Check | Status | Tests / Outcome | Evidence / Report |
 |---|---|---|---:|---|
-| 1 | Gold 19-case suite | **PASS** | `47 / 47` (`1.33s`) | [`tests/test_cases.py`](tests/test_cases.py) |
-| 2 | Core unit, rules, server, timing, agent & preflight tests | **PASS** | `250 / 250` (`27.00s`) | [`tests/test_server.py`](tests/test_server.py), [`tests/test_preflight.py`](tests/test_preflight.py) |
+| 1 | Gold 19-case suite | **PASS** | `47 / 47` (`1.33s`) | [`tests/test_cases.py`](../../tests/test_cases.py) |
+| 2 | Core unit, rules, server, timing, agent & preflight tests | **PASS** | `250 / 250` (`27.00s`) | [`tests/test_server.py`](../../tests/test_server.py), [`tests/test_preflight.py`](../../tests/test_preflight.py) |
 | 3 | Independent Financial Oracle verification | **PASS** | `36 / 36` (`1.41s`) | [`FINANCIAL_CORRECTNESS_REPORT.md`](FINANCIAL_CORRECTNESS_REPORT.md) |
 | 4 | Synthetic generation & generated suite | **PASS** | `11 / 11` (`1.80s`) | [`GENERATION_REPORT.md`](GENERATION_REPORT.md) |
 | 5 | Adversarial edge-case suite | **PASS** | `16 / 16` (`0.97s`) | [`EDGE_CASE_REPORT.md`](EDGE_CASE_REPORT.md) |
 | 6 | Metamorphic invariant suite (incl. 25 permutations) | **PASS** | `10 / 10` (`2.50s`) | [`METAMORPHIC_TEST_REPORT.md`](METAMORPHIC_TEST_REPORT.md) |
 | 7 | Offline MCP integration & ToolAnnotations suite | **PASS** | `6 / 6` (`7.24s`) | [`TRUEFORGE_INTEGRATION_REPORT.md`](TRUEFORGE_INTEGRATION_REPORT.md) |
-| 8 | Audit integrity & external checkpoint suite | **PASS** | `7 / 7` (`1.78s`) | [`tests/test_audit_integrity.py`](tests/test_audit_integrity.py) |
+| 8 | Audit integrity & external checkpoint suite | **PASS** | `7 / 7` (`1.78s`) | [`tests/test_audit_integrity.py`](../../tests/test_audit_integrity.py) |
 | 9 | Crash recovery & `P1-7` reset suite | **PASS** | `3 / 3` (`8.28s`) | [`RECOVERY_TEST_REPORT.md`](RECOVERY_TEST_REPORT.md) |
 | 10 | Security, safety, concurrency & extremes suite | **PASS** | `18 / 18` (`13.88s`) | [`SECURITY_AND_SAFETY_REPORT.md`](SECURITY_AND_SAFETY_REPORT.md) |
 | 11 | Blind held-out 30-case MCP suite | **PASS** | `30 / 30` (`33.59s`) | [`BLIND_EVALUATION_REPORT.md`](BLIND_EVALUATION_REPORT.md) |
-| 12 | Ruff lint & format gate (`check` + `format --check`) | **PASS** | `42` files clean (`0.19s`) | [`pyproject.toml`](pyproject.toml) |
-| 13 | Non-LLM preflight (`--local --json`, isolated DB/inputs) | **PASS** | `PASS` (`10.25s`) | [`scripts/preflight.py`](scripts/preflight.py) |
+| 12 | Ruff lint & format gate (`check` + `format --check`) | **PASS** | `42` files clean (`0.19s`) | [`pyproject.toml`](../../pyproject.toml) |
+| 13 | Non-LLM preflight (`--local --json`, isolated DB/inputs) | **PASS** | `PASS` (`10.25s`) | [`scripts/preflight.py`](../../scripts/preflight.py) |
 | — | **Live TrueForge multi-turn & recovery runs** | **BLOCKED** | **0 executed** | Blocked by unavailable LLM/TrueForge credits |
 
 ---

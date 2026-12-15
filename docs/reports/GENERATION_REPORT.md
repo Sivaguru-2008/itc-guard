@@ -1,8 +1,8 @@
 # ITC Guard — Fresh Synthetic Data Generation Report (Phase 3)
 
-**Generator:** [`tests/generators/synthetic_gen.py`](tests/generators/synthetic_gen.py) (zero `itc_guard` imports; zero shared logic with `scripts/gen_case.py`)  
-**Expected Truth Store:** [`tests/generated_expected/`](tests/generated_expected/) (computed independently by [`tests/oracle/oracle.py`](tests/oracle/oracle.py); stored strictly separate from input directories [`tests/generated/`](tests/generated/))  
-**Test Suite:** [`tests/generators/test_generated_suite.py`](tests/generators/test_generated_suite.py)  
+**Generator:** [`tests/generators/synthetic_gen.py`](../../tests/generators/synthetic_gen.py) (zero `itc_guard` imports; zero shared logic with `scripts/gen_case.py`)  
+**Expected Truth Store:** [`tests/generated_expected/`](../../tests/generated_expected/) (computed independently by [`tests/oracle/oracle.py`](../../tests/oracle/oracle.py); stored strictly separate from input directories [`tests/generated/`](../../tests/generated/))  
+**Test Suite:** [`tests/generators/test_generated_suite.py`](../../tests/generators/test_generated_suite.py)  
 **Result:** **11 / 11 passed** (`1.28s`), including **10 deterministic datasets** (1 to 500 rows, up to 1.85 MB) + **5 fresh `SystemRandom()` random-seed datasets** generated at runtime.
 
 ---

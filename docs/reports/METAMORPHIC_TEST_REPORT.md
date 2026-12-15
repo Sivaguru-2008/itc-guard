@@ -1,6 +1,6 @@
 # ITC Guard — Metamorphic Test Report (Phase 5 + Phase 2 Remediation)
 
-**Test Suite:** [`tests/test_metamorphic.py`](tests/test_metamorphic.py)  
+**Test Suite:** [`tests/test_metamorphic.py`](../../tests/test_metamorphic.py)  
 **Result:** Automated permutation, file-identity, boundary, and determinism checks verifying zero unexpected exceptions.
 
 ---

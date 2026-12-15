@@ -1,13 +1,13 @@
 # ITC Guard — Financial Rules & GST Accounting Review
 
-**Scope:** Deterministic engine (`itc_guard/rules.py`, `itc_guard/normalise.py`, `itc_guard/validate.py`, `itc_guard/report.py`) vs. [`AGENTS.md`](AGENTS.md) specification, [`docs/RUBRIC.md`](docs/RUBRIC.md), and Indian GST / Rule 36(4) practice.  
+**Scope:** Deterministic engine (`itc_guard/rules.py`, `itc_guard/normalise.py`, `itc_guard/validate.py`, `itc_guard/report.py`) vs. [`AGENTS.md`](../../AGENTS.md) specification, [`docs/RUBRIC.md`](../../docs/RUBRIC.md), and Indian GST / Rule 36(4) practice.  
 **Report Disclaimer Enforced:** *"Reconciliation assessment against GSTR-2B, not a determination of legal ITC eligibility (s.16/17 conditions not checked)."*
 
 ---
 
 ## Executive Summary
 
-1. **Specification Compliance:** The production engine implements **100% of the rules** specified in `AGENTS.md` (Decisions 1–22, Choices E1–E21) and agrees with the independent stdlib oracle ([`tests/oracle/oracle.py`](tests/oracle/oracle.py)) with **₹0.00 discrepancy** across all **19 committed gold cases** and **36 oracle unit/domain tests**.
+1. **Specification Compliance:** The production engine implements **100% of the rules** specified in `AGENTS.md` (Decisions 1–22, Choices E1–E21) and agrees with the independent stdlib oracle ([`tests/oracle/oracle.py`](../../tests/oracle/oracle.py)) with **₹0.00 discrepancy** across all **19 committed gold cases** and **36 oracle unit/domain tests**.
 2. **Rounding & Precision:** Monetary cells are parsed exclusively via `decimal.Decimal` (`ROUND_HALF_UP` to `0.01`, `CENT = Decimal("0.01")`) in `itc_guard/normalise.py`, eliminating IEEE-754 float drift. Values exceeding Python's default 28-digit Decimal quantize precision raise `CellError("exceeds supported numeric precision")` and become `INVALID_ROW` without crashing.
 3. **Accounting vs. Spec Distinctions:** Several rules (such as ₹1 tolerance paying `books_tax` rather than `min(books_tax, 2B_tax)`, CGST↔SGST swap falling into Rule 5 instead of Rule 4, and duplicate-row primary tie-breaking) reflect explicit spec/PO engineering choices rather than statutory GSTR-3B advice. These require **explicit Product Owner (PO) sign-off** before any rule change because changing them would alter existing gold answers.
 

@@ -1,7 +1,7 @@
 # ITC Guard — Performance, Reliability & Cost Report (Phase 9)
 
-**Deterministic Benchmark Scope:** 5 repetitions per dataset size (unbiased wall-clock timing via `time.perf_counter()` + separate 1-pass `tracemalloc` peak memory measurement) on [`tests/generated/`](tests/generated/) plus a synthetic worst-case single-GSTIN 500×500 quadratic test.  
-**Live Model Re-Benchmarking:** **BLOCKED** during QA execution due to Gemini Free Tier `500 RPD` daily quota exhaustion (`HTTP 429`, retry ~4h48m). Historical pre-QA live measurements from [`docs/RESULTS.md`](docs/RESULTS.md) are cited separately as baseline reference only.
+**Deterministic Benchmark Scope:** 5 repetitions per dataset size (unbiased wall-clock timing via `time.perf_counter()` + separate 1-pass `tracemalloc` peak memory measurement) on [`tests/generated/`](../../tests/generated/) plus a synthetic worst-case single-GSTIN 500×500 quadratic test.  
+**Live Model Re-Benchmarking:** **BLOCKED** during QA execution due to Gemini Free Tier `500 RPD` daily quota exhaustion (`HTTP 429`, retry ~4h48m). Historical pre-QA live measurements from [`docs/RESULTS.md`](../../docs/RESULTS.md) are cited separately as baseline reference only.
 
 ---
 

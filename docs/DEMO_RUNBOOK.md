@@ -194,7 +194,7 @@ If a service died, restart only what is missing **without touching the run's sta
 | **(f) Agent asks which files to use** before loading (2 of 57 Phase 9 live runs, `QA-18`) | Answer in its question box with the two file names from the instruction line, e.g. `judge_a/purchase_register.csv and judge_a/gstr2b.csv`. | Agent loads those files and continues; same figures. |
 | **(g) `Cannot connect to API: getaddrinfo ENOTFOUND` / `other side closed`** after the retries above | Check Wi-Fi (switch to the hotspot if needed), then re-send the instruction in the same chat. | Resumes; saved confirmations restored; 0 duplicates. |
 
-Faults (a)–(e) were verified live in Phase 7 Part 6 (`qa/part6_faults.py`, `RECOVERY_TEST_REPORT.md`); (f) in the
+Faults (a)–(e) were verified live in Phase 7 Part 6 (`qa/part6_faults.py`, [`docs/reports/RECOVERY_TEST_REPORT.md`](reports/RECOVERY_TEST_REPORT.md)); (f) in the
 Phase 9 battery ([`docs/evidence/phase9-demo-start.md`](evidence/phase9-demo-start.md)).
 
 ---

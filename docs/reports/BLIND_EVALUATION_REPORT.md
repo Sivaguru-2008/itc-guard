@@ -1,8 +1,8 @@
 # ITC Guard — Blind Held-Out Evaluation Report (Phase 10 + Remediation Sprint)
 
-**Evaluation Suite:** [`tests/test_blind_evaluation.py`](tests/test_blind_evaluation.py)  
-**Input Directory:** [`tests/blind_heldout/`](tests/blind_heldout/) (30 unseen datasets, seeds `80001`–`80030`)  
-**Preserved Snapshots:** [`tests/blind_heldout_expected/`](tests/blind_heldout_expected/) (unmodified pre-remediation snapshots kept on disk)  
+**Evaluation Suite:** [`tests/test_blind_evaluation.py`](../../tests/test_blind_evaluation.py)  
+**Input Directory:** [`tests/blind_heldout/`](../../tests/blind_heldout/) (30 unseen datasets, seeds `80001`–`80030`)  
+**Preserved Snapshots:** [`tests/blind_heldout_expected/`](../../tests/blind_heldout_expected/) (unmodified pre-remediation snapshots kept on disk)  
 **Execution Pipeline:** Full end-to-end MCP server (`load_month` → `reconcile` → `needs_user` confirmations including `"none"` rejections → `list_actions` → `send_vendor_email` / `post_journal_entry` → `export_report` → `verify_chain` + checkpoint)  
 **Live TrueForge Status:** **BLOCKED** (LLM / TrueForge API credits unavailable).
 
@@ -16,7 +16,7 @@
 
 ### Phase 2 Duplicate-Primary Rule Note (`b15_hard`)
 
-- During Phase 2 remediation (making conflicting duplicate primary selection independent of CSV row order), `itc_guard/rules.py` and [`tests/oracle/oracle.py`](tests/oracle/oracle.py) were both aligned on deterministic smallest `(tax, taxable_value, igst, cgst, sgst, cess, invoice_date, excel_row)`.
+- During Phase 2 remediation (making conflicting duplicate primary selection independent of CSV row order), `itc_guard/rules.py` and [`tests/oracle/oracle.py`](../../tests/oracle/oracle.py) were both aligned on deterministic smallest `(tax, taxable_value, igst, cgst, sgst, cess, invoice_date, excel_row)`.
 - Across 29/30 blind datasets, outputs are unchanged. On `b15_hard` (where `gstr2b.csv` rows 69 & 79 share `(07KAPXS8306I5ZC, BL26060670)` with conflicting taxes `5741.15` vs `2961.10`), deterministic primary selection moves 1 item (`MATCHED 25 -> 24`, `VALUE_MISMATCH 5 -> 6`) compared to the preserved pre-remediation `b15_hard.json` row-order snapshot, while achieving `₹0.00` discrepancy against the updated order-invariant independent oracle (`oracle_post`).
 
 ---

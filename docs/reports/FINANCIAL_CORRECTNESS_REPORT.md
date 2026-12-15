@@ -1,7 +1,7 @@
 # ITC Guard — Independent Financial Correctness Report (Phase 2)
 
-**Oracle Implementation:** [`tests/oracle/oracle.py`](tests/oracle/oracle.py)  
-**Test Suite:** [`tests/oracle/test_financial_correctness.py`](tests/oracle/test_financial_correctness.py)  
+**Oracle Implementation:** [`tests/oracle/oracle.py`](../../tests/oracle/oracle.py)  
+**Test Suite:** [`tests/oracle/test_financial_correctness.py`](../../tests/oracle/test_financial_correctness.py)  
 **Result:** **36 / 36 passed** (`2.72s`) — **0 discrepancies** against documented rules; **1 parser defect** (`P1-4`, `"Taxable Value Rs."` header without parentheses) confirmed.
 
 ---

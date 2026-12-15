@@ -1,6 +1,6 @@
 # ITC Guard — Crash Recovery & State Consistency Report (Phase 8 + Phase 1 Remediation)
 
-**Test Suites:** [`tests/test_recovery.py`](tests/test_recovery.py) + [`tests/test_audit_integrity.py`](tests/test_audit_integrity.py)  
+**Test Suites:** [`tests/test_recovery.py`](../../tests/test_recovery.py) + [`tests/test_audit_integrity.py`](../../tests/test_audit_integrity.py)  
 **Live LLM Recovery (`--interrupt-after-first-action`):** **BLOCKED** (TrueForge / Gemini credits unavailable in remediation sprint).
 
 ---

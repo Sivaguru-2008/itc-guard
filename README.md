@@ -116,6 +116,24 @@ TrueForge's own cards. See [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
   and `.json`)
 - **Run unseen held-out cases (seeds ≥ 90000):** `.\make.ps1 heldout -N 5`
 - **Verify audit hash chain:** `.\.venv\Scripts\python -m itc_guard.audit verify`
-- **Rebuild the brief and slides PDFs from the committed evidence:** `.\.venv\Scripts\python -m pip install -r requirements-docs.txt`, then `.\make.ps1 pdfs`
+- **Rebuild the one-page brief from the committed evidence:** `.\.venv\Scripts\python -m pip install -r requirements-docs.txt`, then `.\.venv\Scripts\python scripts\build_pdfs.py --brief-only`
+  (`docs/ITC_Guard_Slides.pdf` is exported from the pitch deck; do not regenerate it.)
 - **Make a custom case:**
   `.\.venv\Scripts\python scripts\gen_case.py --name my_case --rows 120 --seed 7 --faults dup,taxhead,typo`
+
+## Repository layout
+
+| Path | What it holds |
+|---|---|
+| `itc_guard/` | The product: CSV/XLSX reading and normalisation, GSTIN checks, the ordered rules engine, SQLite store with hash-chained audit log, and the MCP server (`python -m itc_guard.server`) |
+| `agent/` | The TrueForge agent's live instructions, the standard instruction and gateway model list; `agent/history/` keeps earlier prompt versions cited in `docs/RESULTS.md` |
+| `viewer/` | Read-only Streamlit judge view (`.\make.ps1 viewer`) |
+| `scripts/` | Operations: agent and gateway setup, TrueForge launcher, preflight, demo reset, case generator, live runners, pricing and the brief builder |
+| `tests/` | Offline pytest suite (`.\make.ps1 unit`), including the independent oracle, generated and blind held-out fixtures |
+| `qa/` | Release QA: red-team, differential oracle, mock judge day, fault injection and the finale audit |
+| `cases/` | Committed test cases with `expected.json`, scored by `.\make.ps1 test` |
+| `inputs/samples/` | The four sample input pairs from the input card |
+| `docs/` | Rubric, runbook, results, platform notes, brief and slides; `docs/evidence/` holds raw run evidence and `docs/reports/` the QA reports |
+| `tools/trueforge/` | Pinned TrueForge `0.189.0` (`package.json` + lockfile) |
+
+Runtime state (`outputs/`, `inputs/judge_a`, `inputs/judge_b`), secrets (`.env`) and private material are gitignored.

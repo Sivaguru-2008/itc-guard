@@ -1,6 +1,6 @@
 # ITC Guard — Safety, Security & Audit Integrity Report (Phase 7 + Phase 3/6 Remediation)
 
-**Test Suites:** [`tests/test_security_and_safety.py`](tests/test_security_and_safety.py) + [`tests/test_audit_integrity.py`](tests/test_audit_integrity.py) + [`tests/test_server.py`](tests/test_server.py)  
+**Test Suites:** [`tests/test_security_and_safety.py`](../../tests/test_security_and_safety.py) + [`tests/test_audit_integrity.py`](../../tests/test_audit_integrity.py) + [`tests/test_server.py`](../../tests/test_server.py)  
 **Scope:** Isolated temporary SQLite DBs & ephemeral MCP servers (zero live external emails or financial postings).
 
 ---
