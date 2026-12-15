@@ -270,17 +270,37 @@ def oracle_read_csv(path: Path) -> tuple[list[OracleRow] | None, dict | None]:
     if not non_blank:
         return None, {"code": "empty_file", "file": name}
 
-    _, header = non_blank[0]
-    col_idx: dict[str, int] = {}
-    for i, cell in enumerate(header):
-        canon = HEADER_MAP.get(oracle_header_key(cell))
-        if canon is not None and canon not in col_idx:
-            col_idx[canon] = i
+    def columns(cells: list[str]) -> dict[str, int]:
+        found: dict[str, int] = {}
+        for i, cell in enumerate(cells):
+            canon = HEADER_MAP.get(oracle_header_key(cell))
+            if canon is not None and canon not in found:
+                found[canon] = i
+        return found
+
+    # Header = first of the first 10 non-blank records (alone, then joined with the next record,
+    # lower cell first) holding every required column; title rows above it are skipped.
+    tries = []
+    for k in range(min(10, len(non_blank))):
+        tries.append((non_blank[k][1], k + 1))
+        if k + 1 < min(10, len(non_blank)):
+            top, low = non_blank[k][1], non_blank[k + 1][1]
+            joined = [
+                low[j] if j < len(low) and low[j].strip() else (top[j] if j < len(top) else "")
+                for j in range(max(len(top), len(low)))
+            ]
+            tries.append((joined, k + 2))
+    complete = [(columns(c), s) for c, s in tries if all(r in columns(c) for r in CANONICAL_REQUIRED)]
+    if complete:
+        col_idx, first_data = complete[0]
+    else:
+        col_idx = max((columns(c) for c, _ in tries), key=lambda f: sum(r in f for r in CANONICAL_REQUIRED))
+        first_data = 1
 
     missing = [c for c in CANONICAL_REQUIRED if c not in col_idx]
     if missing:
         return None, {"code": "missing_column", "file": name, "missing": missing}
-    data_recs = non_blank[1:]
+    data_recs = non_blank[first_data:]
     if len(data_recs) > MAX_ROWS:
         return None, {"code": "too_many_rows", "file": name}
 

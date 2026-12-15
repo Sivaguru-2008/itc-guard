@@ -34,6 +34,7 @@ ALL_COLUMNS = (*REQUIRED_COLUMNS, *OPTIONAL_COLUMNS)
 TAX_HEADS = ("igst", "cgst", "sgst", "cess")
 MAX_DATA_ROWS = 500
 MAX_FILE_BYTES = 2 * 1024 * 1024  # 2 MB (decision 16)
+HEADER_SCAN_ROWS = 10  # non-blank records searched for the header below title rows (decision 29)
 
 # Column alias map: canonical names AND GST portal names (decision 17).
 # Matched after normalise_header(): case-, space-, and ₹/Rs-insensitive.
@@ -225,7 +226,7 @@ def _read_workbook(path: Path) -> Table | StopReason:
                     cells.append("" if value is None else str(value))
                 if not _is_blank(cells):
                     numbered.append((number, cells))
-                    if len(numbered) > MAX_DATA_ROWS + 1:
+                    if len(numbered) > MAX_DATA_ROWS + HEADER_SCAN_ROWS + 1:
                         break
         finally:
             workbook.close()
@@ -239,17 +240,54 @@ def _read_workbook(path: Path) -> Table | StopReason:
     return _table_from_records(path.name, numbered)
 
 
-def _table_from_records(name: str, numbered: list[tuple[int, list[str]]]) -> Table | StopReason:
-    if not numbered:
-        return StopReason("empty_file", name, f"{name} has no header")
-    _header_row, header = numbered[0]
-    data = numbered[1:]
-
+def _header_index(cells: list[str]) -> dict[str, int]:
     index: dict[str, int] = {}
-    for i, cell in enumerate(header):
+    for i, cell in enumerate(cells):
         canonical = HEADER_ALIASES.get(normalise_header(cell))
         if canonical is not None:
             index.setdefault(canonical, i)  # first matching column wins (E19)
+    return index
+
+
+def _find_header(numbered: list[tuple[int, list[str]]]) -> tuple[dict[str, int], int]:
+    """Locate the header among the first HEADER_SCAN_ROWS non-blank records (decision 29).
+
+    Each record is tried alone, then merged with the record below it (the lower cell wins unless blank),
+    which reads the GST portal's two-row GSTR-2B header. The first candidate with every required column
+    is the header; records above it are title rows and are skipped. Returns the column index and the
+    position of the first data record. With no complete header, returns the candidate with the most
+    required columns (earliest on a tie) so the stop names what is missing.
+    """
+    best: tuple[dict[str, int], int] | None = None
+    best_count = -1
+    for pos in range(min(len(numbered), HEADER_SCAN_ROWS)):
+        upper = numbered[pos][1]
+        candidates = [(upper, pos + 1)]
+        if pos + 1 < min(len(numbered), HEADER_SCAN_ROWS):  # both header rows within the scan window
+            lower = numbered[pos + 1][1]
+            width = max(len(upper), len(lower))
+            merged = [
+                (lower[i] if i < len(lower) and lower[i].strip() else (upper[i] if i < len(upper) else ""))
+                for i in range(width)
+            ]
+            candidates.append((merged, pos + 2))
+        for cells, start in candidates:
+            index = _header_index(cells)
+            count = sum(c in index for c in REQUIRED_COLUMNS)
+            if count == len(REQUIRED_COLUMNS):
+                return index, start
+            if count > best_count:
+                best, best_count = (index, start), count
+    assert best is not None
+    return best
+
+
+def _table_from_records(name: str, numbered: list[tuple[int, list[str]]]) -> Table | StopReason:
+    if not numbered:
+        return StopReason("empty_file", name, f"{name} has no header")
+    index, data_start = _find_header(numbered)
+    data = numbered[data_start:]
+
     missing = [c for c in REQUIRED_COLUMNS if c not in index]
     if missing:
         noun = "column" if len(missing) == 1 else "columns"

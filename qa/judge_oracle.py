@@ -131,18 +131,37 @@ def invoices(path):
     nonblank = [(n, cells) for n, cells in enumerate(records(path), 1) if any(map(clean, cells))]
     if not nonblank:
         raise Stop("empty_file", path.name)
-    titles = [header(x) for x in nonblank[0][1]]
-    index = {}
-    for field, alias in zip(FIELDS, PORTAL, strict=True):
-        pos = next((i for i, title in enumerate(titles) if title in (header(field), header(alias))), None)
-        if pos is None and field != "cess":
-            raise Stop("missing_column", path.name, field)
-        if pos is not None:
-            index[field] = pos
-    if len(nonblank) > 501:
+
+    def locate(cells):
+        titles = [header(x) for x in cells]
+        found = {}
+        for field, alias in zip(FIELDS, PORTAL, strict=True):
+            pos = next((i for i, title in enumerate(titles) if title in (header(field), header(alias))), None)
+            if pos is not None:
+                found[field] = pos
+        return found
+
+    # Portal downloads put title rows (and a two-row header) above the columns: search the first ten
+    # non-blank rows, each alone and then over the row below it (the lower cell unless it is blank).
+    options = []
+    for k in range(min(10, len(nonblank))):
+        options.append((locate(nonblank[k][1]), k + 1))
+        if k + 1 < min(10, len(nonblank)):
+            hi, lo = list(nonblank[k][1]), list(nonblank[k + 1][1])
+            size = max(len(hi), len(lo))
+            hi, lo = hi + [None] * (size - len(hi)), lo + [None] * (size - len(lo))
+            options.append((locate([b if clean(b) else a for a, b in zip(hi, lo, strict=True)]), k + 2))
+    needed = [f for f in FIELDS if f != "cess"]
+    full = [(found, start) for found, start in options if all(f in found for f in needed)]
+    if not full:
+        nearest = max((found for found, _ in options), key=lambda f: sum(x in f for x in needed))
+        raise Stop("missing_column", path.name, next(f for f in needed if f not in nearest))
+    index, start = full[0]
+    body = nonblank[start:]
+    if len(body) > 500:
         raise Stop("too_many_rows", path.name)
     out = []
-    for n, cells in nonblank[1:]:
+    for n, cells in body:
         row = {k: cells[i] for k, i in index.items() if i < len(cells)}
         gstin = clean(row.get("gstin")).upper()
         raw = clean(row.get("invoice_no"))
