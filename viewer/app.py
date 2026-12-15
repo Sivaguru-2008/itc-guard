@@ -18,9 +18,10 @@ import hashlib
 import json
 import math
 import os
+import sqlite3
 import sys
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ if str(REPO) not in sys.path:
 
 from itc_guard.audit import verify_audit_status  # noqa: E402
 from itc_guard.server import RULE_BY_CATEGORY  # noqa: E402
+from itc_guard.store import compute_proposed_actions  # noqa: E402
 from viewer import workspace as ws  # noqa: E402
 
 OUTPUTS = Path(os.environ.get("ITC_OUTPUTS_DIR", REPO / "outputs"))
@@ -178,6 +180,17 @@ h4 { font-size: 1rem !important; font-weight: 650 !important; color: var(--sky-9
 .stLinkButton a { font-weight: 600; color: var(--pink-700) !important; background: var(--pink-50) !important;
   border-color: var(--pink-200) !important; }
 .stLinkButton a:hover { background: var(--pink-100) !important; border-color: var(--pink-600) !important; }
+
+/* ---------- pending-approval plain-English preview cards ---------- */
+[class*="st-key-pending_card_"] { background: #F8FBFF; border-color: var(--sky-200) !important;
+  border-left: 4px solid var(--sky-600) !important; border-radius: 10px !important;
+  padding: 0.85rem 1rem 0.95rem 1rem !important; margin: 0.45rem 0 0.65rem 0; }
+.itc-aid { text-align: right; font-size: 0.84rem; font-weight: 600; color: var(--sky-800); }
+.itc-aid code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88rem;
+  font-weight: 700; color: var(--sky-900); background: var(--sky-100); border: 1px solid var(--sky-200);
+  border-radius: 6px; padding: 0.15rem 0.45rem; }
+[class*="st-key-pending_card_"] [data-testid="stText"] { font-size: 0.88rem; line-height: 1.45;
+  color: var(--text); white-space: pre-wrap; word-break: break-word; }
 </style>
 """
 
@@ -416,6 +429,163 @@ def suppliers_panel(dataset_id: str, report, approvals: dict[str, str] | None) -
     st.table(rows, hide_index=True, border="horizontal", width="stretch")
 
 
+def _parse_money(raw: Any) -> Decimal | None:
+    try:
+        val = Decimal(str(raw).strip())
+    except (InvalidOperation, ValueError):
+        return None
+    return val if val.is_finite() else None
+
+
+def _read_pending_state(db_path: Path, dataset_id: str) -> tuple[set[str], dict[str, str]]:
+    """Read executed/gated audit state read-only with a short SQLite timeout (raises on lock/error)."""
+    if not db_path.exists():
+        return set(), {}
+    uri = f"file:{db_path.resolve().as_posix()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=0.5)
+    try:
+        conn.row_factory = sqlite3.Row
+        exec_rows = conn.execute(
+            "SELECT action_id FROM action_executions WHERE dataset_id = ?",
+            (dataset_id,),
+        ).fetchall()
+        audit_rows = conn.execute(
+            "SELECT args_json, outcome FROM audit WHERE tool IN (?, ?) AND dataset_id = ? ORDER BY id",
+            (*ws.GATED, dataset_id),
+        ).fetchall()
+    finally:
+        conn.close()
+    executed_ids = {str(r["action_id"]) for r in exec_rows}
+    outcomes: dict[str, str] = {}
+    for r in audit_rows:
+        try:
+            args = json.loads(r["args_json"] or "{}")
+        except (TypeError, ValueError):
+            args = {}
+        aid = args.get("action_id") if isinstance(args, dict) else None
+        if aid:
+            outcomes[str(aid)] = str(r["outcome"])
+    return executed_ids, outcomes
+
+
+def _supplier_name_for_action(report, act: dict[str, Any]) -> str:
+    """Return raw supplier_name from the action's source rows or GSTIN (caller must render as plain text)."""
+    refs = set(act.get("refs") or [])
+    for row in report.register_rows:
+        if row.ref in refs:
+            name = str(row.raw.get("supplier_name") or "").strip()
+            if name:
+                return name
+    gstin = str(act.get("gstin") or "")
+    for row in (*report.register_rows, *report.gstr2b_rows):
+        if row.gstin == gstin:
+            name = str(row.raw.get("supplier_name") or "").strip()
+            if name:
+                return name
+    return ""
+
+
+def _journal_table_and_balance(
+    preview: dict[str, Any],
+) -> tuple[list[dict[str, str]], Decimal | None, Decimal | None, bool]:
+    """Build Dr/Cr table rows and compute debit/credit totals directly from preview lines."""
+    debit = preview.get("debit") or {}
+    credits = preview.get("credits") or []
+    dr_amt = _parse_money(debit.get("amount"))
+    rows: list[dict[str, str]] = [
+        {
+            "Side": "Dr",
+            "Account": ws.md_escape(debit.get("account") or ""),
+            "Debit": inr(dr_amt) if dr_amt is not None else ws.md_escape(debit.get("amount")),
+            "Credit": "—",
+        }
+    ]
+    cr_total = Decimal("0.00")
+    cr_valid = bool(credits)
+    for line in credits:
+        camt = _parse_money((line or {}).get("amount"))
+        if camt is None:
+            cr_valid = False
+        else:
+            cr_total += camt
+        rows.append(
+            {
+                "Side": "Cr",
+                "Account": ws.md_escape((line or {}).get("account") or ""),
+                "Debit": "—",
+                "Credit": inr(camt) if camt is not None else ws.md_escape((line or {}).get("amount")),
+            }
+        )
+    cr_out = cr_total if cr_valid else None
+    rows.append(
+        {
+            "Side": "Total",
+            "Account": "—",
+            "Debit": inr(dr_amt) if dr_amt is not None else "—",
+            "Credit": inr(cr_out) if cr_out is not None else "—",
+        }
+    )
+    balanced = dr_amt is not None and cr_out is not None and dr_amt > Decimal(0) and dr_amt == cr_out
+    return rows, dr_amt, cr_out, balanced
+
+
+def _render_pending_preview(lane: str, act: dict[str, Any], report) -> None:
+    """Render one pending action's plain-English preview card with plain-text cell rendering."""
+    aid = str(act["action_id"])
+    kind_label = "Vendor email" if act["kind"] == "vendor_email" else "ITC reversal journal entry"
+    supplier_name = _supplier_name_for_action(report, act) or "—"
+    items_str = ", ".join(act.get("item_ids") or []) or "—"
+    refs_str = ", ".join(act.get("refs") or []) or "—"
+    preview = act.get("preview") or {}
+
+    with st.container(border=True, key=f"pending_card_{lane}_{aid}"):
+        top_left, top_right = st.columns([1.8, 1], vertical_alignment="center")
+        with top_left:
+            badge("Awaiting your approval in TrueForge", "wait")
+        with top_right:
+            st.markdown(f'<div class="itc-aid">Action ID: <code>{esc(aid)}</code></div>', unsafe_allow_html=True)
+
+        st.text(
+            f"Action: {kind_label}  |  GSTIN: {act['gstin']}  |  Amount: {inr(act['amount_at_risk'])}\n"
+            f"Supplier: {supplier_name}\n"
+            f"Items: {items_str}  |  Source refs: {refs_str}"
+        )
+
+        if act["kind"] == "vendor_email":
+            st.code(
+                f"Subject: {preview.get('subject', '')}\n\n{preview.get('body', '')}",
+                language="text",
+                wrap_lines=True,
+            )
+        else:
+            st.text(f"Narration: {preview.get('narration', '')}")
+            j_rows, dr_tot, cr_tot, balanced = _journal_table_and_balance(preview)
+            st.table(j_rows, hide_index=True, border="horizontal", width="stretch")
+            if balanced:
+                badge(f"Dr = Cr ({inr(dr_tot)} = {inr(cr_tot)})", "ok")
+            else:
+                badge(f"Dr ≠ Cr ({inr(dr_tot)} ≠ {inr(cr_tot)})", "bad")
+
+
+def pending_actions_panel(lane: str, dataset_id: str, report, approvals: dict[str, str] | None) -> None:
+    """Render plain-English previews for every action still in PENDING/proposed state."""
+    try:
+        executed_ids, outcomes = _read_pending_state(DB, dataset_id)
+        proposed = compute_proposed_actions(dataset_id, report)
+        pending = [
+            act
+            for act in proposed
+            if ws.resolve_action_status(str(act["action_id"]), executed_ids, outcomes, approvals)[0]
+            in ("awaiting approval", "proposed (pending)")
+        ]
+    except Exception:
+        st.info("Refreshing pending actions…")
+        return
+
+    for act in pending:
+        _render_pending_preview(lane, act, report)
+
+
 def actions_panel(
     lane: str,
     dataset_id: str,
@@ -424,7 +594,14 @@ def actions_panel(
     tf_unreadable: bool,
     tf_error: str,
 ) -> None:
-    st.markdown("#### Proposed actions and their approval status")
+    hdr_left, hdr_right = st.columns([2.2, 1], vertical_alignment="center")
+    with hdr_left:
+        st.markdown("#### Proposed actions and their approval status")
+    with hdr_right:
+        if st.button("Refresh pending actions", key=f"refresh_pending_{lane}", icon=":material/refresh:"):
+            cached_sessions.clear()
+            cached_report.clear()
+            st.rerun(scope="fragment")
     executed = ws.executions(DB, dataset_id)
     blocked = ws.blocked_repeats(DB, dataset_id)
     rows = ws.action_rows(dataset_id, report, executed, ws.gated_outcomes(DB, dataset_id), blocked, approvals)
@@ -432,6 +609,7 @@ def actions_panel(
         st.table(rows, hide_index=True, border="horizontal", width="stretch")
     else:
         st.info("No vendor emails or reversal entries are proposed for this case.")
+    pending_actions_panel(lane, dataset_id, report, approvals)
     n_blocked = sum(blocked.values())
     pw_ok, pw_msg = ws.post_write_verification(DB, dataset_id)
     guard = st.container(key=f"guard_{'ok' if pw_ok else 'bad'}_{lane}")
