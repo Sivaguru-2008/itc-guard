@@ -1,3 +1,6 @@
+> **Superseded.** Working draft from Phase 5, kept for history. The final numbers are in
+> docs/ITC_Guard_Brief.pdf and docs/RESULTS.md §11.
+
 # ITC Guard — Finale Brief (Draft)
 
 > Reconciliation assessment against GSTR-2B, not a determination of legal ITC eligibility (s.16/17

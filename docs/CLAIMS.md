@@ -1,3 +1,6 @@
+> Historical register: each row is labelled with the build it was measured on. Final-build
+> numbers are in docs/RESULTS.md §11 and the brief.
+
 # ITC Guard — Claim-to-Evidence Register
 
 Every safety, accuracy, and cost claim in the brief (`docs/ITC_Guard_Brief.pdf`, `docs/BRIEF_DRAFT.md`), slides (`docs/ITC_Guard_Slides.pdf`), and `README.md` is mapped below to its verifying code, unit test, red-team scenario, or committed run log.

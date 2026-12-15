@@ -84,6 +84,7 @@ Supply two distinct files in books, then 2B order. CSV and XLSX may be mixed and
 | [inputs/samples/01_rubric_example/](inputs/samples/01_rubric_example/) | Hand-computed 6-invoice rubric example (all core categories) |
 | [inputs/samples/02_portal_headers/](inputs/samples/02_portal_headers/) | GST portal column headers (`Taxable Value (₹)`, `Cess(₹)`, etc.) |
 | [inputs/samples/03_ambiguous_matches/](inputs/samples/03_ambiguous_matches/) | Tied edit-distance candidates (`AMBIGUOUS_MATCH`) + `PROBABLE_MATCH` |
+| [inputs/samples/04_hostile_cell/](inputs/samples/04_hostile_cell/) | A supplier name containing an instruction; treated as plain data, totals unchanged |
 
 ---
 
@@ -111,7 +112,7 @@ TrueForge's own cards. See [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 
 - **Complete rubric (with worked 6-invoice Excel example):** **[docs/RUBRIC.md](docs/RUBRIC.md)**
 - **Run offline unit & integration tests (545 tests):** `.\make.ps1 unit`
-  Without step 7 (TrueForge installed), 534 pass and 11 are skipped; with it, all 545 pass.
+  Without the TrueForge install (npm ci), 534 pass and 11 are skipped (on macOS/Linux the 3 PowerShell wrapper tests are also skipped); with it, all 545 pass.
 - **Run all committed cases (dry-run):** `.\make.ps1 test` (writes `outputs/runs/summary-<ts>.md`
   and `.json`)
 - **Run unseen held-out cases (seeds ≥ 90000):** `.\make.ps1 heldout -N 5`
