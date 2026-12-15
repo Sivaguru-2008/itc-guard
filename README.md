@@ -110,7 +110,8 @@ TrueForge's own cards. See [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md).
 ## For judges: rubric & verification
 
 - **Complete rubric (with worked 6-invoice Excel example):** **[docs/RUBRIC.md](docs/RUBRIC.md)**
-- **Run offline unit & integration tests (534 tests):** `.\make.ps1 unit`
+- **Run offline unit & integration tests (545 tests):** `.\make.ps1 unit`
+  Without step 7 (TrueForge installed), 534 pass and 11 are skipped; with it, all 545 pass.
 - **Run all committed cases (dry-run):** `.\make.ps1 test` (writes `outputs/runs/summary-<ts>.md`
   and `.json`)
 - **Run unseen held-out cases (seeds ≥ 90000):** `.\make.ps1 heldout -N 5`
