@@ -138,13 +138,26 @@ h4 { font-size: 1rem !important; font-weight: 650 !important; color: var(--sky-9
 [class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(n+4) [data-testid="stMetricValue"] {
   color: var(--pink-700); }
 
+/* "At risk" sub-line: remaining at risk after posted reversals (same value as the ITC effect table). */
+[class*="st-key-metrics_"] [data-testid="stMetricDelta"] { font-size: 0.8rem; font-weight: 600; }
+[class*="st-key-metrics_"] [data-testid="stMetricDelta"], [class*="st-key-metrics_"] [data-testid="stMetricDelta"] * {
+  color: var(--pink-700) !important; background: transparent !important; padding-left: 0 !important; }
+
+/* Exactly-once guard line: green rule when post-write verification is OK, red when it is not. */
+[class*="st-key-guard_"] [data-testid="stCaptionContainer"] { margin-bottom: 0 !important; padding: 8px 12px;
+  border-left: 3px solid #1D9E75; background: #FFFFFF; border-radius: 0 6px 6px 0; }
+[class*="st-key-guard_"] [data-testid="stCaptionContainer"] p { color: #1B2340 !important; font-size: 14px !important;
+  margin: 0 !important; }
+[class*="st-key-guard_bad_"] [data-testid="stCaptionContainer"] { border-left-color: #DC2626; background: #FEF2F2; }
+[class*="st-key-guard_bad_"] [data-testid="stCaptionContainer"] p { color: #B91C1C !important; }
+
 /* ---------- tables ---------- */
 [data-testid="stTable"] { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
 [data-testid="stTable"] table { width: 100%; border-collapse: collapse; }
 [data-testid="stTable"] th, [data-testid="stTable"] td { white-space: normal !important; word-break: break-word;
-  vertical-align: top; font-size: 0.88rem; line-height: 1.45; padding: 0.55rem 0.75rem; color: var(--text); }
+  vertical-align: top; font-size: 14px; line-height: 1.45; padding: 0.55rem 0.75rem; color: var(--text); }
 [data-testid="stTable"] thead th { background: var(--sky-100); color: var(--sky-900); font-weight: 650;
-  font-size: 0.8rem; border-bottom: 1px solid var(--sky-200); }
+  font-size: 14px; border-bottom: 1px solid var(--sky-200); }
 [data-testid="stTable"] tbody td { border-color: #E8F1FA; }
 [data-testid="stTable"] tbody tr:hover td { background: var(--pink-50); }
 [data-testid="stTable"] td { font-variant-numeric: tabular-nums; }
@@ -354,11 +367,16 @@ def result_body(lane: str, label: str) -> None:
         "Every figure is computed by the deterministic engine, never by the model."
     )
 
+    effect = ws.itc_effect_for_dataset(DB, report, dataset_id)
+    reversed_any = Decimal(effect["reversals_posted"] or 0) > 0
     with st.container(key=f"metrics_{lane}"):
         cols = st.columns(len(TOTALS))
         for col, (key, title) in zip(cols, TOTALS, strict=True):
             with col:
-                st.metric(title, inr(totals[key]["amount"]))
+                after = (
+                    f"{inr(effect['remaining_at_risk'])} after reversal" if key == "at_risk" and reversed_any else None
+                )
+                st.metric(title, inr(totals[key]["amount"]), delta=after, delta_color="off", delta_arrow="off")
                 n_items = len(totals[key]["item_ids"])
                 st.caption(f"{n_items} {'item' if n_items == 1 else 'items'}")
     with st.expander("Which items each total adds up", expanded=False):
@@ -378,8 +396,8 @@ def result_body(lane: str, label: str) -> None:
 
     approvals = ws.approvals_for_dataset(sessions, dataset_id, lane)
     suppliers_panel(dataset_id, report, approvals)
-    actions_panel(dataset_id, report, approvals, sessions is None, tf_error)
-    itc_effect_panel(dataset_id, report)
+    actions_panel(lane, dataset_id, report, approvals, sessions is None, tf_error)
+    itc_effect_panel(effect)
     span = ws.audit_span(DB, dataset_id)
     cost_panel(lane_sessions, sessions is None, tf_error, span)
     details_expanders(lane, dataset_id, report)
@@ -399,6 +417,7 @@ def suppliers_panel(dataset_id: str, report, approvals: dict[str, str] | None) -
 
 
 def actions_panel(
+    lane: str,
     dataset_id: str,
     report,
     approvals: dict[str, str] | None,
@@ -415,7 +434,8 @@ def actions_panel(
         st.info("No vendor emails or reversal entries are proposed for this case.")
     n_blocked = sum(blocked.values())
     pw_ok, pw_msg = ws.post_write_verification(DB, dataset_id)
-    st.caption(
+    guard = st.container(key=f"guard_{'ok' if pw_ok else 'bad'}_{lane}")
+    guard.caption(
         f"Exactly-once guard: {len(executed)} executed, each at most once per action_id; "
         f"{n_blocked} repeated call(s) refused by the server. Post-write verification: {pw_msg}. "
         + (f"TrueForge not readable ({tf_error}): approval outcomes not shown." if tf_unreadable else "")
@@ -424,8 +444,7 @@ def actions_panel(
         st.error(f"Post-write verification failed: {pw_msg}")
 
 
-def itc_effect_panel(dataset_id: str, report) -> None:
-    effect = ws.itc_effect_for_dataset(DB, report, dataset_id)
+def itc_effect_panel(effect: dict[str, str]) -> None:
     st.markdown("#### ITC effect (after posted reversals)")
     st.table(
         [
