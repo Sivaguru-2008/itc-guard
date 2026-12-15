@@ -247,7 +247,7 @@ def test_page_renders_both_workspaces_without_errors(env, monkeypatch):
     monkeypatch.setenv("TRUEFORGE_BASE_URL", "http://127.0.0.1:9")  # unreachable: page must still render
     at = AppTest.from_file(str(REPO / "viewer" / "app.py"), default_timeout=60).run()
     assert not at.exception, [e.value for e in at.exception]
-    assert [t.label for t in at.tabs] == ["Normal case (inputs/judge_a)", "Hard case (inputs/judge_b)"]
+    assert [t.label for t in at.tabs] == ["Normal case", "Hard case"]
     page = " ".join(str(m.value) for m in at.markdown) + " ".join(str(c.value) for c in at.code)
     assert "Reconcile judge_a/purchase_register.csv against judge_a/gstr2b.csv for this month." in page
     assert "exported report.json matches" in page
