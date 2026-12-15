@@ -51,91 +51,120 @@ TOTALS = (
     ("held_pending_confirmation", "Held for confirmation"),
 )
 
-# Presentation only (.streamlit/config.toml [theme] sets the palette). Sky blue for structure and actions, pink only
-# for the active tab and the at-risk figure, white cards on a light sky page. Cards are
-# st.container(border=True, key="card_..."); Streamlit adds the class "st-key-<key>" to a keyed container.
+# Presentation only (.streamlit/config.toml [theme] sets the base palette). Light blue for structure, totals and
+# table headers, pink for step labels, the chat button, the active tab and at-risk figures, white cards on a light
+# blue page. Solid tints only. Cards are st.container(border=True, key="card_..."); Streamlit adds the class
+# "st-key-<key>" to a keyed container, which is what the selectors below target.
 CSS = """
 <style>
 :root {
-  --sky-50: #F3F9FE; --sky-100: #E2F0FB; --sky-600: #0284C7; --sky-700: #0369A1;
-  --pink-600: #DB2777; --ink: #0F172A; --muted: #64748B; --line: #E2E8F0; --card: #FFFFFF;
+  --sky-50: #F0F9FF; --sky-100: #E0F2FE; --sky-200: #BAE6FD; --sky-600: #0284C7; --sky-700: #0369A1;
+  --sky-800: #075985; --sky-900: #0C4A6E;
+  --pink-50: #FDF2F8; --pink-100: #FCE7F3; --pink-200: #FBCFE8; --pink-600: #DB2777; --pink-700: #BE185D;
+  --ink: #0F172A; --text: #1E293B; --muted: #475569; --line: #D9E8F6; --card: #FFFFFF;
 }
-.block-container { padding: 0.6rem 2rem 2rem 2rem; max-width: 1360px; }
+.block-container { padding: 0.8rem 2rem 2rem 2rem; max-width: 1360px; }
 header[data-testid="stHeader"] { background: transparent; height: 2.2rem; }
 [data-testid="stDecoration"], [data-testid="stAppDeployButton"], .stAppDeployButton { display: none !important; }
 [data-testid="stHeaderActionElements"] { display: none !important; }
+/* Streamlit dims every element while the 3 s auto-refresh runs (data-stale="true"): keep the page crisp. */
+[data-testid="stElementContainer"][data-stale="true"], [data-stale="true"] > [data-testid="stVerticalBlock"] {
+  opacity: 1 !important; filter: none !important; }
+/* Streamlit draws captions at opacity 0.6 and dims expander titles to 0.33 while refreshing: use a solid colour. */
+[data-testid="stCaptionContainer"] { opacity: 1 !important; }
+[data-testid="stExpander"] summary { opacity: 1 !important; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: var(--muted); }
 
 /* ---------- top bar and page title ---------- */
-.itc-bar { display: flex; align-items: center; gap: 0.7rem; min-height: 40px; }
-.itc-logo { width: 30px; height: 30px; border-radius: 7px; flex: none; background: var(--sky-600);
+.st-key-topbar { background: var(--card); border-color: var(--line) !important; border-radius: 12px !important;
+  padding: 0.6rem 1rem !important; box-shadow: 0 1px 3px rgba(2, 132, 199, 0.07); }
+/* Streamlit gives each markdown block margin-bottom: -1rem, which clips the bar's 36 px row. */
+.st-key-topbar [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+.itc-bar { display: flex; align-items: center; gap: 0.65rem; min-height: 36px; }
+.itc-logo { width: 32px; height: 32px; border-radius: 8px; flex: none; background: var(--sky-600);
   display: flex; align-items: center; justify-content: center; }
 .itc-logo svg { width: 18px; height: 18px; }
-.itc-name { font-size: 1.05rem; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
-.itc-sep { width: 1px; height: 18px; background: var(--line); }
-.itc-area { font-size: 0.92rem; color: var(--muted); }
-.st-key-topbar { border-bottom: 1px solid var(--line); padding-bottom: 0.55rem; margin-bottom: 0.4rem; }
-.itc-title { font-size: 1.5rem; font-weight: 650; color: var(--ink); letter-spacing: -0.015em; margin: 0.6rem 0 0 0; }
-.itc-desc { font-size: 0.93rem; color: var(--muted); margin: 0.15rem 0 0.2rem 0; }
+.itc-name { font-size: 1.08rem; font-weight: 700; color: var(--sky-900); letter-spacing: -0.01em; }
+.itc-area { font-size: 0.8rem; font-weight: 600; color: var(--pink-700); background: var(--pink-50);
+  border: 1px solid var(--pink-200); border-radius: 6px; padding: 0.12rem 0.5rem; }
+.itc-title { font-size: 1.5rem; font-weight: 700; color: var(--sky-900); letter-spacing: -0.015em;
+  margin: 1rem 0 0 0; }
+.itc-desc { font-size: 0.95rem; color: var(--muted); margin: 0.2rem 0 0.3rem 0; }
 
 /* ---------- status chips ---------- */
-.status { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.28rem 0.7rem; border-radius: 6px;
-  font-weight: 500; font-size: 0.84rem; line-height: 1.35; border: 1px solid transparent; }
+.status { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.75rem; border-radius: 8px;
+  font-weight: 600; font-size: 0.84rem; line-height: 1.35; border: 1px solid transparent; }
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none; background: currentColor; }
-.status.ok { color: #047857; background: #F0FDF4; border-color: #BBF7D0; }
+.status.ok { color: #047857; background: #ECFDF5; border-color: #A7F3D0; }
 .status.bad { color: #B91C1C; background: #FEF2F2; border-color: #FECACA; }
-.status.wait { color: #475569; background: #F8FAFC; border-color: var(--line); }
+.status.wait { color: var(--sky-800); background: var(--sky-50); border-color: var(--sky-200); }
 .itc-top-status { display: flex; justify-content: flex-end; }
 
 /* ---------- tabs (Streamlit 1.68: [role=tablist] > [data-testid=stTab] > .react-aria-SelectionIndicator) ---------- */
-[data-testid="stTabs"] [role="tablist"] { gap: 1.4rem; border-bottom: 1px solid var(--line); margin-bottom: 0.6rem; }
-[data-testid="stTab"] { padding-left: 0; padding-right: 0; }
-[data-testid="stTab"] p { font-weight: 500; font-size: 0.95rem; color: var(--muted); }
-[data-testid="stTab"][aria-selected="true"] p { color: var(--ink); font-weight: 600; }
-[data-testid="stTab"]:hover p { color: var(--ink); }
+[data-testid="stTabs"] [role="tablist"] { gap: 0.25rem; width: fit-content; padding: 4px; margin: 0.4rem 0 0.8rem 0;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+[data-testid="stTab"] { padding: 0.35rem 1.1rem; border-radius: 7px; }
+[data-testid="stTab"] p { font-weight: 600; font-size: 0.92rem; color: var(--muted); }
+[data-testid="stTab"]:hover p { color: var(--sky-800); }
+[data-testid="stTab"][aria-selected="true"] { background: var(--sky-100); }
+[data-testid="stTab"][aria-selected="true"] p { color: var(--sky-900); }
 [data-testid="stTab"] .react-aria-SelectionIndicator { background-color: var(--pink-600) !important;
   border-color: var(--pink-600) !important; }
 
 /* ---------- cards and sections ---------- */
-[class*="st-key-card_"] { background: var(--card); border-color: var(--line) !important; border-radius: 10px !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); padding: 1.15rem 1.3rem 1.2rem 1.3rem !important; }
-.itc-step-eyebrow { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--sky-700); }
-.itc-step-title { font-size: 1.08rem; font-weight: 600; color: var(--ink); letter-spacing: -0.005em;
-  margin-top: 0.1rem; }
-h4 { font-size: 1rem !important; font-weight: 600 !important; color: var(--ink);
-  padding: 1.1rem 0 0.15rem 0 !important; }
-[data-testid="stCaptionContainer"] { color: var(--muted); }
-
-/* ---------- totals ---------- */
-[class*="st-key-metrics_"] [data-testid="stMetric"] { background: var(--card); border: 1px solid var(--line);
-  border-radius: 8px; padding: 0.7rem 0.9rem 0.6rem 0.9rem; }
-[class*="st-key-metrics_"] [data-testid="stCaptionContainer"] { margin-top: -0.6rem; padding-left: 0.2rem; }
-[data-testid="stMetricLabel"] p { font-size: 0.8rem !important; font-weight: 500; color: var(--muted); }
-[data-testid="stMetricValue"] { color: var(--ink); font-variant-numeric: tabular-nums; }
-[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(4) [data-testid="stMetricValue"] {
+[class*="st-key-card_"] { background: var(--card); border-color: var(--line) !important; border-radius: 12px !important;
+  box-shadow: 0 1px 3px rgba(2, 132, 199, 0.07); padding: 1.15rem 1.3rem 1.25rem 1.3rem !important; }
+.itc-step-eyebrow { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
   color: var(--pink-600); }
+.itc-step-title { font-size: 1.1rem; font-weight: 650; color: var(--sky-900); letter-spacing: -0.005em;
+  margin-top: 0.1rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--sky-100); }
+h4 { font-size: 1rem !important; font-weight: 650 !important; color: var(--sky-900) !important;
+  padding: 1.2rem 0 0.2rem 0 !important; }
+
+/* ---------- totals: light blue for books / 2B / supported, pink for at risk / held ---------- */
+[class*="st-key-metrics_"] [data-testid="stMetric"] { background: var(--sky-50); border: 1px solid var(--sky-100);
+  border-radius: 10px; padding: 0.75rem 0.95rem 0.65rem 0.95rem; }
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] {
+  background: var(--sky-100); border-color: var(--sky-200); }
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] {
+  background: var(--pink-50); border-color: var(--pink-200); }
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(5) [data-testid="stMetric"] {
+  background: #FFF8FB; border-color: var(--pink-100); }
+[class*="st-key-metrics_"] [data-testid="stCaptionContainer"] { margin-top: -0.6rem; padding-left: 0.2rem; }
+[data-testid="stMetricLabel"] p { font-size: 0.8rem !important; font-weight: 600; color: var(--sky-800); }
+[data-testid="stMetricValue"] { color: var(--sky-900); font-variant-numeric: tabular-nums; }
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(n+4) [data-testid="stMetricLabel"] p {
+  color: var(--pink-700); }
+[class*="st-key-metrics_"] [data-testid="stColumn"]:nth-child(n+4) [data-testid="stMetricValue"] {
+  color: var(--pink-700); }
 
 /* ---------- tables ---------- */
-[data-testid="stTable"] { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+[data-testid="stTable"] { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
 [data-testid="stTable"] table { width: 100%; border-collapse: collapse; }
 [data-testid="stTable"] th, [data-testid="stTable"] td { white-space: normal !important; word-break: break-word;
-  vertical-align: top; font-size: 0.88rem; line-height: 1.4; padding: 0.5rem 0.7rem; }
-[data-testid="stTable"] thead th { background: #F8FAFC; color: #475569; font-weight: 600; font-size: 0.8rem;
-  border-bottom: 1px solid var(--line); }
-[data-testid="stTable"] tbody tr:hover td { background: var(--sky-50); }
+  vertical-align: top; font-size: 0.88rem; line-height: 1.45; padding: 0.55rem 0.75rem; color: var(--text); }
+[data-testid="stTable"] thead th { background: var(--sky-100); color: var(--sky-900); font-weight: 650;
+  font-size: 0.8rem; border-bottom: 1px solid var(--sky-200); }
+[data-testid="stTable"] tbody td { border-color: #E8F1FA; }
+[data-testid="stTable"] tbody tr:hover td { background: var(--pink-50); }
 [data-testid="stTable"] td { font-variant-numeric: tabular-nums; }
 
 /* ---------- expanders, code, uploader, buttons ---------- */
-[data-testid="stExpander"] details { background: #fff; border: 1px solid var(--line); border-radius: 8px; }
-[data-testid="stExpander"] summary p { font-weight: 500; }
-[data-testid="stFileUploaderDropzone"] { background: #FAFCFE; border: 1px dashed #CBD5E1; }
+[data-testid="stExpander"] details { background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+[data-testid="stExpander"] summary p { font-weight: 600; color: var(--sky-900); }
+[data-testid="stExpander"] summary:hover { background: var(--sky-50); }
+[data-testid="stCode"] pre { border: 1px solid var(--sky-100); }
+[data-testid="stFileUploaderDropzone"] { background: var(--sky-50); border: 1px dashed var(--sky-200); }
 [data-testid="stFileUploaderDropzone"]:hover { border-color: var(--sky-600); }
 /* Streamlit's hint says "200MB per file"; the real limits are 2 MB and 500 rows (stopped by the agent). */
 [data-testid="stFileUploaderDropzoneInstructions"] span { display: none; }
 [data-testid="stFileUploaderDropzoneInstructions"] > div::after { content: "CSV or XLSX · up to 2 MB, 500 rows";
   font-size: 0.8rem; color: var(--muted); }
-[data-testid="stWidgetLabel"] p { font-weight: 500; }
-.stButton button[kind="primary"], .stLinkButton a { font-weight: 500; }
+[data-testid="stWidgetLabel"] p { font-weight: 600; color: var(--text); }
+.stButton button[kind="primary"] { font-weight: 600; }
+.stLinkButton a { font-weight: 600; color: var(--pink-700) !important; background: var(--pink-50) !important;
+  border-color: var(--pink-200) !important; }
+.stLinkButton a:hover { background: var(--pink-100) !important; border-color: var(--pink-600) !important; }
 </style>
 """
 
@@ -588,12 +617,12 @@ def top_bar() -> None:
 def main() -> None:
     st.set_page_config(page_title="ITC Guard", page_icon=":material/shield:", layout="wide")
     st.markdown(CSS, unsafe_allow_html=True)
-    with st.container(key="topbar"):
+    with st.container(border=True, key="topbar"):
         left, right = st.columns([2.2, 1], vertical_alignment="center")
         with left:
             st.markdown(
                 f'<div class="itc-bar"><div class="itc-logo">{LOGO}</div><span class="itc-name">ITC Guard</span>'
-                '<span class="itc-sep"></span><span class="itc-area">GSTR-2B reconciliation</span></div>',
+                '<span class="itc-area">GSTR-2B reconciliation</span></div>',
                 unsafe_allow_html=True,
             )
         with right:
